@@ -75,6 +75,8 @@ export type Position = {
   /** 建玉内の最初の行（クリックでここへ飛ぶ） */
   id: number
   ticker: string
+  /** 銘柄名（無ければ null） */
+  companyName: string | null
   entryDate: string
   exitDate: string | null
   setup: string | null
@@ -113,6 +115,7 @@ export function toPositions(trades: Trade[]): Position[] {
     out.push({
       id: first.id,
       ticker: first.ticker,
+      companyName: rows.find(r => r.company_name)?.company_name ?? null,
       entryDate: first.entry_date,
       exitDate,
       setup: rows.find(r => r.screen_name)?.screen_name ?? null,

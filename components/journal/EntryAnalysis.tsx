@@ -320,7 +320,7 @@ function Tooltip({ h }: { h: Hover }) {
         transform: `translate(${h.sx > W * 0.65 ? 'calc(-100% - 10px)' : '10px'}, -50%)`,
       }}
     >
-      <span className="font-mono font-medium">{h.p.ticker}</span>
+      <span className="font-medium">{h.p.companyName ?? h.p.ticker}</span>
       <span className="text-[var(--text-muted)] ml-1">{h.p.entryDate}</span>
       <div>{h.xLabel} → {fmtR(h.y)}</div>
     </div>
