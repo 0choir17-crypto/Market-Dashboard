@@ -83,8 +83,7 @@ const DIMS: Dim[] = [
     },
     order: ['大勝ち', '取り逃し', '吐き出し', '大きな負け', '該当なし'],
   },
-  tagDim('entry_tag', 'エントリー理由', 'entry'),
-  tagDim('exit_tag', 'イグジット理由', 'exit'),
+  tagDim('exit_tag', 'Exit', 'exit'),
 ]
 
 function fmtU(v: number | null, u: string): string {

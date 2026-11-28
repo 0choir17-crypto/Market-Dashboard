@@ -10,27 +10,29 @@ export interface ReviewTag {
   description: string
 }
 
+// 2026-11-28: エントリーは Setup（lib/setups.ts、trades.screen_name）に置き換え。
+// 旧エントリータグは選択肢から外し、保存済みの表示用に LEGACY_TAGS へ移した。
 export const REVIEW_TAGS: ReviewTag[] = [
-  // エントリー（買った理由）
-  { id: 'in_earnings',     category: 'entry', label: '好決算',         description: '良い決算を受けて買った' },
-  { id: 'in_ema_pb',       category: 'entry', label: 'EMA押し目',      description: '9/21EMA などへの押しで買った' },
-  { id: 'in_support_pb',   category: 'entry', label: 'サポート押し目', description: '水平のサポートラインへの押しで買った' },
-  { id: 'in_resist_break', category: 'entry', label: 'レジスタンス抜け', description: 'レジスタンスラインを上抜けて買った' },
-  { id: 'in_surprise',     category: 'entry', label: 'サプライズ',     description: '想定外の材料・ニュースで買った' },
   // イグジット（売った理由）
-  { id: 'out_profit',      category: 'exit',  label: '利確',           description: '目標・ルールどおりの利益確定' },
-  { id: 'out_ema_break',   category: 'exit',  label: 'EMA割れ',        description: 'EMA を割り込んで売った' },
-  { id: 'out_support_break', category: 'exit', label: 'サポート割れ',  description: 'サポートラインを割り込んで売った' },
-  { id: 'out_surprise',    category: 'exit',  label: 'サプライズ',     description: '想定外の材料・ニュースで売った' },
+  { id: 'out_profit',      category: 'exit',  label: 'Profit Target', description: '目標・ルールどおりの利益確定' },
+  { id: 'out_ema_break',   category: 'exit',  label: 'EMA Break',     description: 'EMA を割り込んで売った' },
+  { id: 'out_support_break', category: 'exit', label: 'Support Break', description: 'サポートラインを割り込んで売った' },
+  { id: 'out_surprise',    category: 'exit',  label: 'Surprise',      description: '想定外の材料・ニュースで売った' },
 ]
 
 export const CATEGORY_LABELS: Record<ReviewTagCategory, string> = {
-  entry: 'エントリー',
-  exit: 'イグジット',
+  entry: 'Entry',
+  exit: 'Exit',
 }
 
 // 旧タグ（2026-11 以前）。選択肢には出さないが、保存済みの表示用に残す。
 const LEGACY_TAGS: Omit<ReviewTag, 'category'>[] = [
+  // 旧エントリータグ（2026-11-28 に Setup へ置き換え）
+  { id: 'in_earnings',     label: '好決算',           description: '旧タグ: 良い決算を受けて買った' },
+  { id: 'in_ema_pb',       label: 'EMA押し目',        description: '旧タグ: 9/21EMA などへの押しで買った' },
+  { id: 'in_support_pb',   label: 'サポート押し目',   description: '旧タグ: 水平のサポートラインへの押しで買った' },
+  { id: 'in_resist_break', label: 'レジスタンス抜け', description: '旧タグ: レジスタンスラインを上抜けて買った' },
+  { id: 'in_surprise',     label: 'サプライズ',       description: '旧タグ: 想定外の材料・ニュースで買った' },
   { id: 'entry_good',         label: '良いエントリー', description: '旧タグ' },
   { id: 'entry_too_early',    label: '早すぎた',       description: '旧タグ' },
   { id: 'entry_too_late',     label: '遅すぎた',       description: '旧タグ' },

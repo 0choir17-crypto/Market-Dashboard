@@ -7,7 +7,7 @@
 //   損益欄   … % と円、建値 → 決済価格 × 株数
 //   買った日 / 売った日 … RS · RVOL · ADR（参考）
 //   最大益・最大損・取り逃し・自動判定
-// 行クリックで開くのはタグ（エントリー / イグジット）とメモだけ。
+// 行クリックで開くのは Entry（Setup）/ Exit（タグ）とメモだけ。
 // タグはクリックした時点で、メモは入力欄を離れた時点で保存する（保存ボタンなし）。
 // 表は枠内でスクロールし、列見出しは常に上に固定する。
 
@@ -17,6 +17,7 @@ import { Trade } from '@/types/trades'
 import { effectiveResult } from '@/lib/tradeResult'
 import { formatPct, formatYen, pnlColorClass } from '@/lib/format'
 import { CATEGORY_LABELS, getTagById, ReviewTagCategory, tagsOf } from '@/lib/reviewTags'
+import { SETUPS } from '@/lib/setups'
 import { R_UNIT, rOf, RBasis } from '@/lib/rStats'
 import { mfeReliable, missedRate, tradeFlags } from '@/lib/tradeFlags'
 import { tradingViewUrl } from '@/lib/tickerLinks'
@@ -107,6 +108,21 @@ export default function ClosedTradesTable({ trades, basis, onEdit, focus }: Prop
     const full = { ...patch, reviewed_at: new Date().toISOString() }
     setLocal(prev => ({ ...prev, [t.id]: { ...prev[t.id], ...full } }))
     const { error } = await supabase.from('trades').update(full).eq('id', t.id)
+    setSaveError(error ? `保存できませんでした（${t.ticker}）: ${error.message}` : '')
+  }
+
+  // Setup は建玉（ticker × 建日 × 建値）単位。分割決済の他の行にも同じ値を入れる
+  async function setSetup(t: Trade, setup: string | null) {
+    const ids = merged
+      .filter(x => x.ticker === t.ticker && x.entry_date === t.entry_date && x.entry_price === t.entry_price)
+      .map(x => x.id)
+    const full = { screen_name: setup, reviewed_at: new Date().toISOString() }
+    setLocal(prev => {
+      const next = { ...prev }
+      for (const id of ids) next[id] = { ...prev[id], ...full }
+      return next
+    })
+    const { error } = await supabase.from('trades').update(full).in('id', ids)
     setSaveError(error ? `保存できませんでした（${t.ticker}）: ${error.message}` : '')
   }
 
@@ -208,6 +224,9 @@ export default function ClosedTradesTable({ trades, basis, onEdit, focus }: Prop
                     <td className="px-3 py-2"><Metrics rs={t.rs_at_exit} rvol={t.rvol_at_exit} adr={t.adr_at_exit} /></td>
                     <td className="px-3 py-2">
                       <div className="flex flex-wrap gap-1 min-w-[6rem]">
+                        {t.screen_name && (
+                          <span title="Setup" style={toneStyle('focus')} className="px-1.5 py-0.5 rounded text-small whitespace-nowrap">{t.screen_name}</span>
+                        )}
                         {flags.map(f => (
                           <span key={f.id} style={toneStyle(f.tone)} title={f.title} className="px-1.5 py-0.5 rounded text-small whitespace-nowrap">{f.label}</span>
                         ))}
@@ -229,7 +248,7 @@ export default function ClosedTradesTable({ trades, basis, onEdit, focus }: Prop
                   {open && (
                     <tr className="border-t-[0.5px] border-[var(--border)] bg-[var(--bg-primary)]">
                       <td colSpan={COLS} className="px-3 py-3">
-                        <TradeReview t={t} onToggleTag={id => toggleTag(t, id)} onSave={patch => save(t, patch)} onEdit={() => onEdit(t)} />
+                        <TradeReview t={t} onToggleTag={id => toggleTag(t, id)} onSetSetup={v => setSetup(t, v)} onSave={patch => save(t, patch)} onEdit={() => onEdit(t)} />
                       </td>
                     </tr>
                   )}
@@ -251,19 +270,21 @@ export default function ClosedTradesTable({ trades, basis, onEdit, focus }: Prop
   )
 }
 
-/** 行を開いた中身: タグ（エントリー / イグジットのタブ）とメモ */
+/** 行を開いた中身: Entry（Setup を 1 つ）/ Exit（タグを複数）のタブとメモ */
 function TradeReview({
-  t, onToggleTag, onSave, onEdit,
+  t, onToggleTag, onSetSetup, onSave, onEdit,
 }: {
   t: Trade
   onToggleTag: (id: string) => void
+  onSetSetup: (setup: string | null) => void
   onSave: (patch: Partial<Trade>) => void
   onEdit: () => void
 }) {
   const [tab, setTab] = useState<ReviewTagCategory>('entry')
   const [lesson, setLesson] = useState(t.lesson_learned ?? '')
   const tags = t.review_tags ?? []
-  const count = (c: ReviewTagCategory) => tagsOf(c).filter(x => tags.includes(x.id)).length
+  const count = (c: ReviewTagCategory) =>
+    c === 'entry' ? (t.screen_name ? 1 : 0) : tagsOf(c).filter(x => tags.includes(x.id)).length
   const memo = t.memo || t.entry_reason
 
   return (
@@ -287,24 +308,42 @@ function TradeReview({
           ))}
         </div>
         <div className="flex flex-wrap gap-1.5">
-          {tagsOf(tab).map(tag => {
-            const on = tags.includes(tag.id)
-            return (
-              <button
-                key={tag.id}
-                type="button"
-                title={tag.description}
-                onClick={() => onToggleTag(tag.id)}
-                aria-pressed={on}
-                style={on ? toneStyle('focus') : undefined}
-                className={`px-2.5 py-1 rounded-md text-body border ${on ? '' : 'border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)]'}`}
-              >
-                {tag.label}
-              </button>
-            )
-          })}
+          {tab === 'entry'
+            ? SETUPS.map(setup => {
+                const on = t.screen_name === setup
+                return (
+                  <button
+                    key={setup}
+                    type="button"
+                    onClick={() => onSetSetup(on ? null : setup)}
+                    aria-pressed={on}
+                    style={on ? toneStyle('focus') : undefined}
+                    className={`px-2.5 py-1 rounded-md text-body border ${on ? '' : 'border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)]'}`}
+                  >
+                    {setup}
+                  </button>
+                )
+              })
+            : tagsOf(tab).map(tag => {
+                const on = tags.includes(tag.id)
+                return (
+                  <button
+                    key={tag.id}
+                    type="button"
+                    title={tag.description}
+                    onClick={() => onToggleTag(tag.id)}
+                    aria-pressed={on}
+                    style={on ? toneStyle('focus') : undefined}
+                    className={`px-2.5 py-1 rounded-md text-body border ${on ? '' : 'border-[var(--border)] text-[var(--text-secondary)] hover:bg-[var(--bg-card-hover)]'}`}
+                  >
+                    {tag.label}
+                  </button>
+                )
+              })}
         </div>
-        <p className="text-small text-[var(--text-muted)] mt-1.5">クリックで保存（複数選択可）</p>
+        <p className="text-small text-[var(--text-muted)] mt-1.5">
+          {tab === 'entry' ? 'クリックで保存（1 つだけ。同じ建玉の分割決済の行にも反映。もう一度押すと解除）' : 'クリックで保存（複数選択可）'}
+        </p>
       </div>
 
       <div className="min-w-0 space-y-2">
