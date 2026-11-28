@@ -14,7 +14,7 @@ import { mfeReliable } from '@/lib/tradeFlags'
 /** この MFE(R) に達したのに損で終わったものを「吐き出し」と数える */
 const GAVE_BACK_MFE_R = 2
 
-type Pt = { id: number; ticker: string; exitDate: string | null; mfeR: number; r: number; gaveBack: boolean }
+type Pt = { id: number; ticker: string; name: string | null; exitDate: string | null; mfeR: number; r: number; gaveBack: boolean }
 
 /** MFE を縦軸と同じ基準に直す（縦軸と単位を揃えないと y = x が意味を失う） */
 function mfeIn(t: Trade, basis: RBasis): number | null {
@@ -68,7 +68,7 @@ export default function MfeCaptureChart({
       const mfeR = mfeIn(t, basis)
       if (mfeR == null || !Number.isFinite(mfeR)) return null
       const r = rOf(t, basis) as number
-      return { id: t.id, ticker: t.ticker, exitDate: t.exit_date, mfeR, r, gaveBack: mfeR >= GAVE_BACK_MFE_R && r <= 0 }
+      return { id: t.id, ticker: t.ticker, name: t.company_name, exitDate: t.exit_date, mfeR, r, gaveBack: mfeR >= GAVE_BACK_MFE_R && r <= 0 }
     })
     .filter((p): p is Pt => p != null), [trades, basis])
 
@@ -159,7 +159,7 @@ export default function MfeCaptureChart({
               transform: `translate(${x(hover.mfeR) > W * 0.7 ? 'calc(-100% - 10px)' : '10px'}, -50%)`,
             }}
           >
-            <span className="font-mono font-medium">{hover.ticker}</span>
+            <span className="font-medium">{hover.name ?? hover.ticker}</span>
             <span className="text-[var(--text-muted)] ml-1">{hover.exitDate ?? ''}</span>
             <div>MFE {fmtR(hover.mfeR)} → 決済 {fmtR(hover.r)}</div>
             {hover.mfeR >= 1 && <div className="text-[var(--text-muted)]">捕獲率 {(hover.r / hover.mfeR * 100).toFixed(0)}%</div>}
