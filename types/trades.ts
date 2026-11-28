@@ -72,32 +72,32 @@ export interface Trade {
   dist_ema21_adr?: number | null
   dist_ema50_adr?: number | null
   ema9_touch_n?: number | null
-  runup_63d_pct?: number | null
+  rise_from_63d_low_pct?: number | null
   ret_10d_pct?: number | null
-  base_len_days?: number | null
-  base_depth_pct?: number | null
+  days_since_40d_high?: number | null
+  pullback_from_40d_high_pct?: number | null
   days_since_52w_high?: number | null
-  vol_dryup_5d?: number | null
+  vol_5d_vs_50d?: number | null
   mkt_topix_ret_10d?: number | null
   mkt_pct_above_ema21?: number | null
   /** (買値 − 当日安値) ÷ 1R。当日安値は買った後に決まる */
-  lod_dist_r?: number | null
-  lod_gt_1adr?: boolean | null
-  bars_since_ll?: number | null
+  entry_above_day_low_r?: number | null
+  day_low_stop_wider_than_adr?: boolean | null
+  days_since_ll?: number | null
   r_from_ll?: number | null
-  bars_since_hl?: number | null
+  days_since_hl?: number | null
   r_from_hl?: number | null
-  bars_since_hh?: number | null
+  days_since_hh?: number | null
   r_from_hh?: number | null
-  bars_since_lh?: number | null
+  days_since_lh?: number | null
   r_from_lh?: number | null
   r_to_pivot_long?: number | null
   r_to_pivot_short?: number | null
   sp_long_state?: string | null
   sp_short_state?: string | null
   // 結果側（物差しの切り替えにだけ使う。状況の列としては扱わない）
-  hit_lod_5d?: boolean | null
-  sim_r_lod_9ema?: number | null
+  broke_day_low_within_5d?: boolean | null
+  sim_r_daylow_stop_9ema_exit?: number | null
   /** 同日決済は null */
   mfe_r?: number | null
   mae_r?: number | null

@@ -9,11 +9,11 @@
 
 import { Trade } from '@/types/trades'
 
-export type Metric = 'r_atr' | 'sim_r_lod_9ema' | 'mfe_r'
+export type Metric = 'r_atr' | 'sim_r_daylow_stop_9ema_exit' | 'mfe_r'
 
 export const METRICS: { key: Metric; label: string; note: string }[] = [
   { key: 'r_atr', label: '実際の結果', note: '損益 ÷ 株数 ÷ 買う前日の ATR14' },
-  { key: 'sim_r_lod_9ema', label: '出口を揃えた R', note: '当日安値割れ、またはその前に終値が 9EMA を割ったら売った場合' },
+  { key: 'sim_r_daylow_stop_9ema_exit', label: '出口を揃えた R', note: '当日安値割れ、またはその前に終値が 9EMA を割ったら売った場合' },
   { key: 'mfe_r', label: '最大含み益', note: '保有中の最高値 − 買値。同日決済は除外' },
 ]
 
@@ -35,25 +35,25 @@ export const NUM_FEATURES: NumFeature[] = [
   { key: 'dist_ema50_adr', label: '50EMA 距離', unit: ' ADR', bins: NMF },
   { key: 'dist_ema21_at_entry', label: '21EMA 乖離%', unit: '%', bins: NMF },
   { key: 'ema9_touch_n', label: '9EMA タッチ回数', unit: '回', bins: ['少ない', '中', '多い'] },
-  { key: 'runup_63d_pct', label: '63日上昇率', unit: '%', bins: LMH },
+  { key: 'rise_from_63d_low_pct', label: '63日安値からの上昇率', unit: '%', bins: LMH },
   { key: 'ret_10d_pct', label: '10日騰落率', unit: '%', bins: LMH },
-  { key: 'base_len_days', label: '高値からの日数', unit: '日', bins: ['短い', '中', '長い'] },
-  { key: 'base_depth_pct', label: '押しの深さ', unit: '%', bins: ['浅い', '中', '深い'] },
+  { key: 'days_since_40d_high', label: '高値からの日数', unit: '日', bins: ['短い', '中', '長い'] },
+  { key: 'pullback_from_40d_high_pct', label: '押しの深さ', unit: '%', bins: ['浅い', '中', '深い'] },
   { key: 'days_since_52w_high', label: '52週高値からの日数', unit: '日', bins: ['短い', '中', '長い'] },
-  { key: 'vol_dryup_5d', label: '出来高の枯れ', unit: '倍', bins: ['枯れ', '中', '多い'] },
+  { key: 'vol_5d_vs_50d', label: '出来高 5日÷50日', unit: '倍', bins: ['少ない', '中', '多い'] },
   { key: 'rs_at_entry', label: 'RS', unit: '', bins: LMH },
   { key: 'rvol_at_entry', label: 'RVOL', unit: '倍', bins: LMH },
   { key: 'adr_at_entry', label: 'ADR%', unit: '%', bins: LMH },
   { key: 'mkt_topix_ret_10d', label: 'TOPIX 10日', unit: '%', bins: LMH },
   { key: 'mkt_pct_above_ema21', label: '21EMA 上の割合', unit: '%', bins: LMH },
-  { key: 'lod_dist_r', label: '当日安値からの幅', unit: 'R', bins: NMF, note: '当日安値は買った後に決まる値。「安値から離れて買うと悪い」は「買った後に下げた」をなぞっている面がある' },
-  { key: 'bars_since_ll', label: 'LL からの本数', unit: '本', bins: NMF },
+  { key: 'entry_above_day_low_r', label: '当日安値からの幅', unit: 'R', bins: NMF, note: '当日安値は買った後に決まる値。「安値から離れて買うと悪い」は「買った後に下げた」をなぞっている面がある' },
+  { key: 'days_since_ll', label: 'LL からの日数', unit: '日', bins: NMF },
   { key: 'r_from_ll', label: 'LL からの幅', unit: 'R', bins: NMF },
-  { key: 'bars_since_hl', label: 'HL からの本数', unit: '本', bins: NMF },
+  { key: 'days_since_hl', label: 'HL からの日数', unit: '日', bins: NMF },
   { key: 'r_from_hl', label: 'HL からの幅', unit: 'R', bins: NMF },
-  { key: 'bars_since_hh', label: 'HH からの本数', unit: '本', bins: NMF },
+  { key: 'days_since_hh', label: 'HH からの日数', unit: '日', bins: NMF },
   { key: 'r_from_hh', label: 'HH からの幅', unit: 'R', bins: LMH, note: 'マイナス = HH より下で買った' },
-  { key: 'bars_since_lh', label: 'LH からの本数', unit: '本', bins: NMF },
+  { key: 'days_since_lh', label: 'LH からの日数', unit: '日', bins: NMF },
   { key: 'r_from_lh', label: 'LH からの幅', unit: 'R', bins: LMH },
   { key: 'r_to_pivot_long', label: 'ピボットから', unit: 'R', bins: NMF, note: 'HL の状態のときだけ値あり' },
   { key: 'r_to_pivot_short', label: 'ショートのピボットから', unit: 'R', bins: NMF, note: 'LH の状態のときだけ値あり' },
@@ -61,11 +61,11 @@ export const NUM_FEATURES: NumFeature[] = [
 
 export type CatFeature = { key: keyof Trade; label: string; order: string[] }
 
-// hit_lod_5d は結果側の列なので載せない（手順書 §6）
+// broke_day_low_within_5d は結果側の列なので載せない（手順書 §6）
 export const CAT_FEATURES: CatFeature[] = [
   { key: 'sp_long_state', label: 'ロング構造', order: ['HL', 'LL'] },
   { key: 'sp_short_state', label: 'ショート構造', order: ['LH', 'HH'] },
-  { key: 'lod_gt_1adr', label: '当日安値ストップ > 1ADR', order: ['true', 'false'] },
+  { key: 'day_low_stop_wider_than_adr', label: '当日安値ストップ > 1ADR', order: ['true', 'false'] },
 ]
 
 /** 件数がこれ未満の列は「件数が少ない」扱い */
@@ -120,7 +120,7 @@ export function toPositions(trades: Trade[]): Position[] {
       first,
       m: {
         r_atr: weighted(rows, 'r_atr'),
-        sim_r_lod_9ema: weighted(rows, 'sim_r_lod_9ema'),
+        sim_r_daylow_stop_9ema_exit: weighted(rows, 'sim_r_daylow_stop_9ema_exit'),
         mfe_r: weighted(rows, 'mfe_r'),
       },
     })
