@@ -90,7 +90,6 @@ export default function VahBreakoutSection({
       ticker: r.code,
       company_name: r.co_name ?? undefined,
       sector_s33: r.sector_s33 ?? undefined,
-      screen_name: 'VAH Breakout',
       signal_price: r.close ?? undefined,
     }
   }

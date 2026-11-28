@@ -3,7 +3,7 @@
 import { useState, useEffect, useMemo } from 'react'
 import { updateResilient } from '@/lib/resilientWrite'
 import { Trade } from '@/types/trades'
-import { SCREEN_NAME_MAP } from '@/lib/screenNames'
+import { SETUPS } from '@/lib/setups'
 import { classifyResult } from '@/lib/tradeResult'
 import { formatYen, formatPct } from '@/lib/format'
 import Modal from '@/components/shared/Modal'
@@ -15,11 +15,6 @@ type Props = {
   onSaved: () => void
   trade: Trade | null
 }
-
-const SCREEN_OPTIONS = Object.entries(SCREEN_NAME_MAP).map(([raw, display]) => ({
-  value: raw,
-  label: display,
-}))
 
 export default function EditTradeModal({ open, onClose, onSaved, trade }: Props) {
   const [ticker, setTicker] = useState('')
@@ -182,19 +177,18 @@ export default function EditTradeModal({ open, onClose, onSaved, trade }: Props)
             />
           </div>
 
-          {/* Screen Name */}
+          {/* Setup（trades.screen_name に保存） */}
           <div>
-            <label className={labelClass}>Screen</label>
+            <label className={labelClass}>Setup</label>
             <select
               value={screenName}
               onChange={e => setScreenName(e.target.value)}
               className={fieldClass}
             >
               <option value="">-- Select --</option>
-              {SCREEN_OPTIONS.map(o => (
-                <option key={o.value} value={o.value}>{o.label}</option>
+              {SETUPS.map(s => (
+                <option key={s} value={s}>{s}</option>
               ))}
-              <option value="other">Other</option>
             </select>
           </div>
 

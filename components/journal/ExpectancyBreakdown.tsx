@@ -10,6 +10,7 @@ import { EXIT_REASONS } from '@/components/journal/CloseTradeModal'
 import { formatPct } from '@/lib/format'
 import { getTagById, tagsOf, ReviewTagCategory } from '@/lib/reviewTags'
 import { tradeFlags } from '@/lib/tradeFlags'
+import { SETUPS } from '@/lib/setups'
 
 const UNSET = '未設定'
 /** これ未満の件数は参考値として薄く表示 */
@@ -63,8 +64,9 @@ const DIMS: Dim[] = [
   },
   {
     key: 'screen',
-    label: 'スクリーン',
+    label: 'セットアップ',
     groupOf: t => t.screen_name?.trim() || UNSET,
+    order: [...SETUPS, UNSET],
   },
   {
     key: 'exit_reason',

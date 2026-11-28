@@ -4,7 +4,6 @@ import { useState, useEffect, useMemo } from 'react'
 import { computeRAtr } from '@/lib/rStats'
 import { supabase } from '@/lib/supabase'
 import { Trade } from '@/types/trades'
-import { SCREEN_NAME_MAP } from '@/lib/screenNames'
 import { calculateMfeMae } from '@/lib/mfeMae'
 import { classifyResult, nextLossStreak } from '@/lib/tradeResult'
 import { todayJST } from '@/lib/dates'
@@ -131,9 +130,7 @@ export default function CloseTradeModal({ open, onClose, onSaved, trade }: Props
 
   if (!trade) return null
 
-  const screenDisplay = trade.screen_name
-    ? (SCREEN_NAME_MAP[trade.screen_name] ?? trade.screen_name)
-    : '—'
+  const screenDisplay = trade.screen_name || '—'
 
   return (
     <Modal open={open} onClose={onClose} title="Close Trade">

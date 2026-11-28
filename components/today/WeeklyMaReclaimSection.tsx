@@ -127,7 +127,6 @@ export default function WeeklyMaReclaimSection({
       ticker: r.code,
       company_name: r.co_name ?? undefined,
       sector_s33: r.sector_s33 ?? undefined,
-      screen_name: 'Weekly MA Reclaim',
       signal_price: r.close ?? undefined,
     }
   }
