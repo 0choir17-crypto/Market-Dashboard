@@ -11,6 +11,7 @@ import { fetchSectorNames33 } from '@/lib/sectorNames'
 import { todayJST } from '@/lib/dates'
 import { formatYen, formatPct } from '@/lib/format'
 import Modal from '@/components/shared/Modal'
+import { SETUPS } from '@/lib/setups'
 import { btnPrimary, btnSecondary, fieldClass, labelClass, requiredClass } from '@/components/shared/form'
 
 type Props = {
@@ -29,10 +30,6 @@ const DEFAULT_RISK_PCT = '0.5'
 
 const today = () => todayJST()
 
-// Screen 選択肢（表示名をそのまま screen_name に保存）。末尾に Other。
-// 2026-08-29 のスキャナー刷新で Coil / MA Pullback は廃止。過去トレードに残る旧名は
-// 下の「initial の値が選択肢に無ければ 1 件だけ足す」分岐で選択状態を保てる。
-const SCREEN_OPTIONS = ['EMA Setup', 'Structure Pivot']
 
 export default function PositionModal({ open, onClose, onSaved, initial, slowdown = false, onSettingsSaved }: Props) {
   const isEdit = !!initial?.id
@@ -367,23 +364,18 @@ export default function PositionModal({ open, onClose, onSaved, initial, slowdow
             />
           </div>
 
-          {/* Screen */}
+          {/* Setup（trades.screen_name に保存） */}
           <div>
-            <label className={labelClass}>Screen</label>
+            <label className={labelClass}>Setup</label>
             <select
               value={screenName}
               onChange={e => setScreenName(e.target.value)}
               className={fieldClass}
             >
               <option value="">-- Select --</option>
-              {/* 既存値が選択肢に無い場合も保持 */}
-              {screenName && !SCREEN_OPTIONS.includes(screenName) && screenName !== 'Other' && (
-                <option value={screenName}>{screenName}</option>
-              )}
-              {SCREEN_OPTIONS.map(s => (
+              {SETUPS.map(s => (
                 <option key={s} value={s}>{s}</option>
               ))}
-              <option value="Other">Other</option>
             </select>
           </div>
 

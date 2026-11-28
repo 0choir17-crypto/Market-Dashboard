@@ -102,7 +102,6 @@ export default function StructurePivotSection({
       ticker: r.code,
       company_name: r.co_name ?? undefined,
       sector_s33: r.sector_s33 ?? undefined,
-      screen_name: 'Structure Pivot',
       rs_at_entry: r.rs_topix_avg ?? undefined,
       signal_price: r.first_pivot ?? r.close ?? undefined,
     }

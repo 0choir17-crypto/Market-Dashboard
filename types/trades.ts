@@ -65,4 +65,40 @@ export interface Trade {
   mae_price?: number | null
   mae_date?: string | null
   mae_pct?: number | null
+
+  // エントリー状況（2026-11-28 追加。sql/trades_entry_features.sql / fill_trades_entry_features.py が埋める）
+  // 「前日」= 買った日の前営業日の終値時点。1R = atr_at_entry。同じ建玉の行は全部同じ値。
+  dist_ema9_adr?: number | null
+  dist_ema21_adr?: number | null
+  dist_ema50_adr?: number | null
+  ema9_touch_n?: number | null
+  runup_63d_pct?: number | null
+  ret_10d_pct?: number | null
+  base_len_days?: number | null
+  base_depth_pct?: number | null
+  days_since_52w_high?: number | null
+  vol_dryup_5d?: number | null
+  mkt_topix_ret_10d?: number | null
+  mkt_pct_above_ema21?: number | null
+  /** (買値 − 当日安値) ÷ 1R。当日安値は買った後に決まる */
+  lod_dist_r?: number | null
+  lod_gt_1adr?: boolean | null
+  bars_since_ll?: number | null
+  r_from_ll?: number | null
+  bars_since_hl?: number | null
+  r_from_hl?: number | null
+  bars_since_hh?: number | null
+  r_from_hh?: number | null
+  bars_since_lh?: number | null
+  r_from_lh?: number | null
+  r_to_pivot_long?: number | null
+  r_to_pivot_short?: number | null
+  sp_long_state?: string | null
+  sp_short_state?: string | null
+  // 結果側（物差しの切り替えにだけ使う。状況の列としては扱わない）
+  hit_lod_5d?: boolean | null
+  sim_r_lod_9ema?: number | null
+  /** 同日決済は null */
+  mfe_r?: number | null
+  mae_r?: number | null
 }

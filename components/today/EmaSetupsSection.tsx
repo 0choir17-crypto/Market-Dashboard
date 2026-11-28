@@ -110,7 +110,6 @@ export default function EmaSetupsSection({
       ticker: r.code,
       company_name: r.co_name ?? undefined,
       sector_s33: r.sector_s33 ?? undefined,
-      screen_name: 'EMA Setup',
       rs_at_entry: r.rs_topix_avg ?? undefined,
       signal_price: r.close ?? undefined,
     }
