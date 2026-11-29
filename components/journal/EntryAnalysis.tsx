@@ -3,10 +3,11 @@
 // エントリー分析: どんな状況で買ったときに成績が良かった / 悪かったか。
 //   A. 効き方の一覧 … 状況の列ごとに、建玉単位の順位相関 rho・並べ替え p の FDR q・前半 / 後半の rho・
 //                      大負け AUC を表に。rho 順と AUC 順を切り替えられる
-//   B. 列の中身     … A で選んだ列について、順位で 3 等分したカード + 散布図（区分の列は strip plot）
+//   B. 列の中身     … A の行（区分は箱）をクリックするとその下に開く。3 分割のカード + 散布図（区分の列は strip plot）。
+//                      もう一度クリックで閉じる
 // 集計は lib/entryFeatures.ts（建玉への束ね・3 分割）と lib/entryStats.ts（検定・AUC）。
 
-import { useMemo, useState } from 'react'
+import { Fragment, useMemo, useState } from 'react'
 import { Trade } from '@/types/trades'
 import { todayJST } from '@/lib/dates'
 import {
@@ -110,7 +111,8 @@ export default function EntryAnalysis({ trades, onSelect }: {
   const ys = ps.map(p => p.m[metric] as number)
   const sameDayCount = all.filter(p => p.sameDay).length
 
-  const current: Sel = sel ?? { kind: 'num', key: String((sorted.find(c => c.rho != null && c.n >= LOW_N) ?? sorted.find(c => c.rho != null))?.f.key ?? NUM_FEATURES[0].key) }
+  // 同じものをもう一度クリックしたら閉じる
+  const pick = (s: Sel) => setSel(cur => (cur && cur.kind === s.kind && cur.key === s.key ? null : s))
   const metricDef = METRICS.find(m => m.key === metric)!
 
   return (
@@ -149,7 +151,8 @@ export default function EntryAnalysis({ trades, onSelect }: {
       ) : (
         <div className="space-y-4">
           <ListA
-            stats={sorted} ps={ps} metric={metric} current={current} onPick={setSel}
+            stats={sorted} ps={ps} metric={metric} current={sel} onPick={pick}
+            detail={s => <DetailB ps={ps} metric={metric} current={s} onSelect={onSelect} />}
             sortMode={sortMode} onSortMode={setSortMode}
             exportText={() => exportForChat(ps, metric, [
               PERIODS.find(p => p.key === period)!.label,
@@ -157,7 +160,6 @@ export default function EntryAnalysis({ trades, onSelect }: {
               excludeSameDay ? '同日決済を除く' : '同日決済を含む',
             ], stats)}
           />
-          <DetailB ps={ps} metric={metric} current={current} onSelect={onSelect} />
         </div>
       )}
 
@@ -171,12 +173,14 @@ export default function EntryAnalysis({ trades, onSelect }: {
 
 // ── A. 効き方の一覧 ─────────────────────────────────────────────────
 
-function ListA({ stats, ps, metric, current, onPick, exportText, sortMode, onSortMode }: {
+function ListA({ stats, ps, metric, current, onPick, detail, exportText, sortMode, onSortMode }: {
   stats: FeatureStat[]
   ps: Position[]
   metric: Metric
-  current: Sel
+  current: Sel | null
   onPick: (s: Sel) => void
+  /** 開いた行の下に出す中身 */
+  detail: (s: Sel) => React.ReactNode
   exportText: () => string
   sortMode: SortMode
   onSortMode: (m: SortMode) => void
@@ -227,7 +231,7 @@ function ListA({ stats, ps, metric, current, onPick, exportText, sortMode, onSor
         q = 並べ替え検定の p を、値のある {stats.filter(x => x.p != null).length} 列で補正した FDR（小さいほど偶然らしくない）。
         前半 / 後半 = 建玉を買った日順に半分に分けた rho。
         大負け AUC = {BIG_LOSS_R}R 以下で終わった建玉のほうが値が大きい確率（0.5 = 差なし、<span style={{ color: LOSS }}>0.5 より上</span> = 値が大きいと大負けしやすい）。
-        行をクリックで下に中身。
+        行をクリックすると、その下に 3 分割のカードと散布図が開きます（もう一度クリックで閉じる）。
       </p>
       <div className="overflow-x-auto -mx-1">
         <table className="w-full min-w-[640px] text-caption num">
@@ -246,20 +250,21 @@ function ListA({ stats, ps, metric, current, onPick, exportText, sortMode, onSor
           </thead>
           <tbody>
             {stats.map(c => {
-              const active = current.kind === 'num' && current.key === c.f.key
+              const active = current?.kind === 'num' && current.key === c.f.key
               const low = c.n < LOW_N
               const w = c.rho != null ? (Math.abs(c.rho) / maxAbs) * 50 : 0
               const flip = c.rhoH1 != null && c.rhoH2 != null && Math.sign(c.rhoH1) !== Math.sign(c.rhoH2)
               const aucDev = c.auc != null ? c.auc - 0.5 : 0
               return (
+                <Fragment key={String(c.f.key)}>
                 <tr
-                  key={String(c.f.key)}
                   onClick={() => onPick({ kind: 'num', key: String(c.f.key) })}
                   className={`cursor-pointer border-t border-[var(--border-subtle,var(--border))] ${active ? 'bg-[var(--sem-focus-bg)]' : 'hover:bg-[var(--bg-primary)]'}`}
                   style={{ opacity: low ? 0.55 : 1 }}
-                  aria-selected={active}
+                  aria-expanded={active}
                 >
                   <td className="px-1.5 py-1 text-[var(--text-primary)] whitespace-nowrap" title={String(c.f.key)}>
+                    <span className="inline-block w-3 text-[var(--text-muted)]" aria-hidden>{active ? '▾' : '▸'}</span>
                     {c.f.label}
                     {c.f.lookahead && <span className="ml-1 text-[10px] text-[var(--sem-watch-fg)]">先読み</span>}
                     {low && <span className="ml-1 text-[10px] text-[var(--text-muted)]">件数が少ない</span>}
@@ -288,6 +293,15 @@ function ListA({ stats, ps, metric, current, onPick, exportText, sortMode, onSor
                   </td>
                   <td className={`px-1.5 py-1 text-right ${c.qAuc != null && c.qAuc < 0.1 ? 'font-medium text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>{fmtP(c.qAuc)}</td>
                 </tr>
+                {active && (
+                  <tr>
+                    <td colSpan={9} className="p-0 pb-2">
+                      {/* 表は横スクロールするので、中身は見えている幅に固定して左に貼り付ける */}
+                      <div className="sticky left-0 w-[calc(100vw-4.5rem)] sm:w-auto max-w-full pt-1">{detail({ kind: 'num', key: String(c.f.key) })}</div>
+                    </td>
+                  </tr>
+                )}
+                </Fragment>
               )
             })}
           </tbody>
@@ -299,17 +313,19 @@ function ListA({ stats, ps, metric, current, onPick, exportText, sortMode, onSor
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {CAT_FEATURES.map(f => {
           const { buckets } = catBuckets(ps, f, metric)
-          const active = current.kind === 'cat' && current.key === f.key
+          const active = current?.kind === 'cat' && current.key === f.key
           return (
             <button
               key={String(f.key)}
               onClick={() => onPick({ kind: 'cat', key: String(f.key) })}
-              aria-pressed={active}
+              aria-expanded={active}
               className={`w-full text-left rounded-lg border px-2 py-1.5 ${
                 active ? 'border-[var(--sem-focus-fg)] bg-[var(--sem-focus-bg)]' : 'border-[var(--border)] hover:bg-[var(--bg-primary)]'
               }`}
             >
-              <div className="text-caption text-[var(--text-primary)] mb-0.5">{f.label}</div>
+              <div className="text-caption text-[var(--text-primary)] mb-0.5">
+                <span className="inline-block w-3 text-[var(--text-muted)]" aria-hidden>{active ? '▾' : '▸'}</span>{f.label}
+              </div>
               {buckets.length === 0 ? (
                 <div className="text-caption text-[var(--text-muted)]">値なし</div>
               ) : (
@@ -331,6 +347,7 @@ function ListA({ stats, ps, metric, current, onPick, exportText, sortMode, onSor
           )
         })}
       </div>
+      {current?.kind === 'cat' && <div className="mt-2">{detail(current)}</div>}
     </div>
   )
 }
@@ -572,12 +589,12 @@ function DetailB({ ps, metric, current, onSelect }: {
     const f = CAT_FEATURES.find(c => c.key === current.key) as CatFeature
     const { buckets, pts } = catBuckets(ps, f, metric)
     return (
-      <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] shadow-sm p-4 space-y-3">
+      <div className="bg-[var(--bg-primary)] rounded-lg border border-[var(--border)] p-3 space-y-3">
         <h3 className="text-small font-medium text-[var(--text-primary)]">
           {f.label}<span className="ml-2 text-caption font-normal text-[var(--text-muted)]">{String(f.key)} ・ n={pts.length}</span>
         </h3>
         <Cards buckets={buckets} />
-        {pts.length > 0 && <Strip pts={pts} cats={buckets.map(b => b.label)} metricLabel={metricLabel} onSelect={onSelect} />}
+        {pts.length > 0 && <div className="max-w-[820px]"><Strip pts={pts} cats={buckets.map(b => b.label)} metricLabel={metricLabel} onSelect={onSelect} /></div>}
         <Legend onSelect={!!onSelect} />
       </div>
     )
@@ -587,7 +604,7 @@ function DetailB({ ps, metric, current, onSelect }: {
   const pts = pointsFor(ps, f, metric)
   const buckets = tertiles(pts, f)
   return (
-    <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] shadow-sm p-4 space-y-3">
+    <div className="bg-[var(--bg-primary)] rounded-lg border border-[var(--border)] p-3 space-y-3">
       <h3 className="text-small font-medium text-[var(--text-primary)]">
         {f.label}<span className="ml-2 text-caption font-normal text-[var(--text-muted)]">{String(f.key)} ・ n={pts.length}{pts.length < LOW_N ? '（件数が少ない）' : ''}</span>
       </h3>
@@ -597,7 +614,7 @@ function DetailB({ ps, metric, current, onSelect }: {
         <>
           <Cards buckets={buckets} />
           {f.note && <p className="text-caption text-[var(--sem-watch-fg)]">注意: {f.note}</p>}
-          <Scatter pts={pts} f={f} metricLabel={metricLabel} onSelect={onSelect} />
+          <div className="max-w-[820px]"><Scatter pts={pts} f={f} metricLabel={metricLabel} onSelect={onSelect} /></div>
         </>
       )}
       <Legend onSelect={!!onSelect} />
