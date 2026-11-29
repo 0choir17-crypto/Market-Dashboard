@@ -73,13 +73,31 @@ export interface Trade {
   dist_ema50_adr?: number | null
   ema9_touch_n?: number | null
   rise_from_63d_low_pct?: number | null
-  ret_10d_pct?: number | null
-  days_since_40d_high?: number | null
-  pullback_from_40d_high_pct?: number | null
+  /** 2026-11-29 に 40日 → 63日（63日安値の列と揃える） */
+  days_since_63d_high?: number | null
+  pullback_from_63d_high_pct?: number | null
   days_since_52w_high?: number | null
   vol_5d_vs_50d?: number | null
-  mkt_topix_ret_10d?: number | null
-  mkt_pct_above_ema21?: number | null
+  // 地合い（2026-11-29。sql/trades_entry_features_regime.sql。買う前日の終値時点、Market Regime と同じ判定）
+  /** 'green' | 'yellow' | 'red'（classifyTrend） */
+  mkt_topix_signal?: string | null
+  mkt_topix_ext_ema9?: number | null
+  mkt_topix_ext_ema21?: number | null
+  mkt_growth_signal?: string | null
+  mkt_growth_ext_ema9?: number | null
+  mkt_growth_ext_ema21?: number | null
+  mkt_pct_above_sma50?: number | null
+  /** 50日線より上の割合の 5 営業日前との差（ポイント） */
+  mkt_pct_above_sma50_chg5d?: number | null
+  mkt_pct_above_ema150?: number | null
+  /** 'green' | 'yellow' | 'red'（classifyBreadth） */
+  mkt_breadth_signal?: string | null
+  mkt_ad_ratio_25?: number | null
+  mkt_nh_nl_diff?: number | null
+  /** 買った銘柄の業種（sector_s33）の業種指数 */
+  sec_signal?: string | null
+  sec_ext_ema9?: number | null
+  sec_ext_ema21?: number | null
   /** (買値 − 当日安値) ÷ 1R。当日安値は買った後に決まる */
   entry_above_day_low_r?: number | null
   day_low_stop_wider_than_adr?: boolean | null
