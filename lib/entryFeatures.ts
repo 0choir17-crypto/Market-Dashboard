@@ -38,16 +38,25 @@ export const NUM_FEATURES: NumFeature[] = [
   { key: 'dist_ema21_at_entry', desc: '買値が 21EMA から何 % 上か', label: '21EMA 乖離%', unit: '%', bins: NMF },
   { key: 'ema9_touch_n', desc: '9EMA が 21EMA を上抜けてから何回目の 9EMA タッチか（前日 9EMA < 21EMA なら空）', label: '9EMA タッチ回数', unit: '回', bins: ['少ない', '中', '多い'] },
   { key: 'rise_from_63d_low_pct', desc: '前日終値 ÷ 直近 63 日の最安値 − 1 (%)', label: '63日安値からの上昇率', unit: '%', bins: LMH },
-  { key: 'ret_10d_pct', desc: '前日終値の 10 日騰落率 (%)', label: '10日騰落率', unit: '%', bins: LMH },
-  { key: 'days_since_40d_high', desc: '直近 40 日の最高値から前日までの日数', label: '高値からの日数', unit: '日', bins: ['短い', '中', '長い'] },
-  { key: 'pullback_from_40d_high_pct', desc: '直近 40 日の最高値からの最安値の深さ (%)', label: '押しの深さ', unit: '%', bins: ['浅い', '中', '深い'] },
+  { key: 'days_since_63d_high', desc: '直近 63 日の最高値から前日までの日数', label: '63日高値からの日数', unit: '日', bins: ['短い', '中', '長い'] },
+  { key: 'pullback_from_63d_high_pct', desc: '直近 63 日の最高値からの最安値の深さ (%)', label: '63日高値からの押し', unit: '%', bins: ['浅い', '中', '深い'] },
   { key: 'days_since_52w_high', desc: '252 日の最高値から前日までの日数', label: '52週高値からの日数', unit: '日', bins: ['短い', '中', '長い'] },
   { key: 'vol_5d_vs_50d', desc: '直前 5 日の平均出来高 ÷ その前 50 日の平均', label: '出来高 5日÷50日', unit: '倍', bins: ['少ない', '中', '多い'] },
   { key: 'rs_at_entry', desc: '全体 RS (1-99)', label: 'RS', unit: '', bins: LMH },
   { key: 'rvol_at_entry', desc: '買った日の出来高倍率', label: 'RVOL', unit: '倍', bins: LMH },
   { key: 'adr_at_entry', desc: '買った日の ADR%20', label: 'ADR%', unit: '%', bins: LMH },
-  { key: 'mkt_topix_ret_10d', desc: 'TOPIX の 10 日騰落率 (%)', label: 'TOPIX 10日', unit: '%', bins: LMH },
-  { key: 'mkt_pct_above_ema21', desc: '終値が 21EMA より上の個別株の割合 (%)', label: '21EMA 上の割合', unit: '%', bins: LMH },
+  // 地合い（2026-11-29。買う前日の終値時点。Market Regime と同じ値）
+  { key: 'mkt_topix_ext_ema9', desc: 'TOPIX の (終値 − 9EMA) ÷ ATR14', label: 'TOPIX 9EMA 距離', unit: 'R', bins: NMF },
+  { key: 'mkt_topix_ext_ema21', desc: 'TOPIX の (終値 − 21EMA) ÷ ATR14', label: 'TOPIX 21EMA 距離', unit: 'R', bins: NMF },
+  { key: 'mkt_growth_ext_ema9', desc: 'グロース指数の (終値 − 9EMA) ÷ ATR14', label: 'グロース 9EMA 距離', unit: 'R', bins: NMF },
+  { key: 'mkt_growth_ext_ema21', desc: 'グロース指数の (終値 − 21EMA) ÷ ATR14', label: 'グロース 21EMA 距離', unit: 'R', bins: NMF },
+  { key: 'mkt_pct_above_sma50', desc: '終値が 50 日線より上の銘柄の割合 (%)', label: '50日線上の割合', unit: '%', bins: LMH },
+  { key: 'mkt_pct_above_sma50_chg5d', desc: '50 日線より上の銘柄の割合の 5 日前との差 (%pt)', label: '50日線上の割合 5日差', unit: 'pt', bins: LMH },
+  { key: 'mkt_pct_above_ema150', desc: '終値が 150EMA より上の銘柄の割合 (%)', label: '150EMA 上の割合', unit: '%', bins: LMH },
+  { key: 'mkt_ad_ratio_25', desc: '騰落レシオ (25 日)', label: '騰落レシオ25日', unit: '', bins: LMH },
+  { key: 'mkt_nh_nl_diff', desc: '新高値銘柄数 − 新安値銘柄数', label: '新高値−新安値', unit: '', bins: LMH },
+  { key: 'sec_ext_ema9', desc: '業種指数の (終値 − 9EMA) ÷ ATR14', label: '業種 9EMA 距離', unit: 'R', bins: NMF, note: '買った銘柄の業種 (sector_s33) の業種指数' },
+  { key: 'sec_ext_ema21', desc: '業種指数の (終値 − 21EMA) ÷ ATR14', label: '業種 21EMA 距離', unit: 'R', bins: NMF, note: '買った銘柄の業種 (sector_s33) の業種指数' },
   { key: 'entry_above_day_low_r', desc: '(買値 − 当日安値) ÷ 1R', label: '当日安値からの幅', unit: 'R', bins: NMF, note: '当日安値は買った後に決まる値。「安値から離れて買うと悪い」は「買った後に下げた」をなぞっている面がある' },
   { key: 'days_since_ll', desc: '直近の LL から買った日までの営業日数', label: 'LL からの日数', unit: '日', bins: NMF },
   { key: 'r_from_ll', desc: '(買値 − 直近 LL) ÷ 1R', label: 'LL からの幅', unit: 'R', bins: NMF },
@@ -61,13 +70,28 @@ export const NUM_FEATURES: NumFeature[] = [
   { key: 'r_to_pivot_short', desc: '(買値 − ショートのピボット) ÷ 1R', label: 'ショートのピボットから', unit: 'R', bins: NMF, note: 'LH の状態のときだけ値あり' },
 ]
 
-export type CatFeature = { key: keyof Trade; label: string; order: string[] }
+export type CatFeature = {
+  key: keyof Trade
+  label: string
+  /** 表示の順（値そのもの） */
+  order: string[]
+  /** 値 → 表示名。無ければ値をそのまま出す */
+  names?: Record<string, string>
+}
+
+const SIGNAL_ORDER = ['green', 'yellow', 'red']
+const SIGNAL_NAMES: Record<string, string> = { green: '緑', yellow: '黄', red: '赤' }
 
 // broke_day_low_within_5d は結果側の列なので載せない（手順書 §6）
 export const CAT_FEATURES: CatFeature[] = [
   { key: 'sp_long_state', label: 'ロング構造', order: ['HL', 'LL'] },
   { key: 'sp_short_state', label: 'ショート構造', order: ['LH', 'HH'] },
   { key: 'day_low_stop_wider_than_adr', label: '当日安値ストップ > 1ADR', order: ['true', 'false'] },
+  // 地合いの色（買う前日。lib/trendState.ts classifyTrend / lib/breadthState.ts classifyBreadth と同じ判定）
+  { key: 'mkt_topix_signal', label: 'TOPIX の地合い', order: SIGNAL_ORDER, names: SIGNAL_NAMES },
+  { key: 'mkt_growth_signal', label: 'グロースの地合い', order: SIGNAL_ORDER, names: SIGNAL_NAMES },
+  { key: 'mkt_breadth_signal', label: 'Market Breadth', order: SIGNAL_ORDER, names: SIGNAL_NAMES },
+  { key: 'sec_signal', label: '業種の地合い', order: SIGNAL_ORDER, names: SIGNAL_NAMES },
 ]
 
 /** 件数がこれ未満の列は「件数が少ない」扱い */
@@ -141,7 +165,7 @@ export function numOf(p: Position, f: NumFeature): number | null {
 export function catOf(p: Position, f: CatFeature): string | null {
   const v = p.first[f.key]
   if (v == null) return null
-  return String(v)
+  return f.names?.[String(v)] ?? String(v)
 }
 
 /** 平均順位（同順位は平均） */
@@ -264,7 +288,8 @@ export function catBuckets(ps: Position[], f: CatFeature, metric: Metric): { buc
     if (c == null || y == null) continue
     pts.push({ p, cat: c, y })
   }
-  const cats = [...f.order, ...[...new Set(pts.map(q => q.cat))].filter(c => !f.order.includes(c))]
+  const order = f.order.map(o => f.names?.[o] ?? o)
+  const cats = [...order, ...[...new Set(pts.map(q => q.cat))].filter(c => !order.includes(c))]
   const buckets = cats
     .map(c => {
       const g = pts.filter(q => q.cat === c)
