@@ -1,17 +1,19 @@
 'use client'
 
 // エントリー分析: どんな状況で買ったときに成績が良かった / 悪かったか。
-//   A. 効き方の一覧 … 状況の列ごとに、建玉単位のスピアマン順位相関（列の値 vs 物差し）を |rho| の大きい順に
+//   A. 効き方の一覧 … 状況の列ごとに、建玉単位の順位相関 rho・並べ替え p の FDR q・前半 / 後半の rho・
+//                      大負け AUC を表に。rho 順と AUC 順を切り替えられる
 //   B. 列の中身     … A で選んだ列について、順位で 3 等分したカード + 散布図（区分の列は strip plot）
-// 集計は lib/entryFeatures.ts（建玉 = ticker × entry_date × entry_price に束ねてから数える）。
+// 集計は lib/entryFeatures.ts（建玉への束ね・3 分割）と lib/entryStats.ts（検定・AUC）。
 
 import { useMemo, useState } from 'react'
 import { Trade } from '@/types/trades'
 import { todayJST } from '@/lib/dates'
 import {
-  Bucket, CAT_FEATURES, CatFeature, CatPt, LOW_N, METRICS, Metric, NUM_FEATURES, NumFeature, Position, Pt,
-  catBuckets, correlations, exportForChat, median, pointsFor, quantile, tertiles, toPositions,
+  BIG_LOSS_R, Bucket, CAT_FEATURES, CatFeature, CatPt, LOW_N, METRICS, Metric, NUM_FEATURES, NumFeature, Position, Pt,
+  catBuckets, median, pointsFor, quantile, tertiles, toPositions,
 } from '@/lib/entryFeatures'
+import { FeatureStat, SortMode, exportForChat, featureStats, sortStats } from '@/lib/entryStats'
 
 const WIN = 'var(--sem-focus-fg)'
 const LOSS = 'var(--negative)'
@@ -32,6 +34,12 @@ function fmtR(v: number | null): string {
 }
 function fmtPct(v: number | null): string {
   return v == null ? '—' : `${Math.round(v * 100)}%`
+}
+function fmtSigned(v: number | null, d: number): string {
+  return v == null || !Number.isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(d)}`
+}
+function fmtP(v: number | null): string {
+  return v == null ? '—' : v < 0.001 ? '<.001' : v.toFixed(3).replace(/^0/, '')
 }
 function fmtX(v: number, unit: string): string {
   const a = Math.abs(v)
@@ -77,6 +85,7 @@ export default function EntryAnalysis({ trades, onSelect }: {
   const [setup, setSetup] = useState<string>('')
   const [excludeSameDay, setExcludeSameDay] = useState(false)
   const [sel, setSel] = useState<Sel | null>(null)
+  const [sortMode, setSortMode] = useState<SortMode>('rho')
 
   const all = useMemo(() => toPositions(trades), [trades])
   const setupOptions = useMemo(() => {
@@ -95,11 +104,13 @@ export default function EntryAnalysis({ trades, onSelect }: {
     )
   }, [all, metric, period, setup, excludeSameDay])
 
-  const corrs = useMemo(() => correlations(ps, metric), [ps, metric])
+  // 並べ替え検定は列 × 2000 回。建玉 100 件程度なら数十 ms
+  const stats = useMemo(() => featureStats(ps, metric), [ps, metric])
+  const sorted = useMemo(() => sortStats(stats, sortMode), [stats, sortMode])
   const ys = ps.map(p => p.m[metric] as number)
   const sameDayCount = all.filter(p => p.sameDay).length
 
-  const current: Sel = sel ?? { kind: 'num', key: String((corrs.find(c => c.rho != null && c.n >= LOW_N) ?? corrs.find(c => c.rho != null))?.f.key ?? NUM_FEATURES[0].key) }
+  const current: Sel = sel ?? { kind: 'num', key: String((sorted.find(c => c.rho != null && c.n >= LOW_N) ?? sorted.find(c => c.rho != null))?.f.key ?? NUM_FEATURES[0].key) }
   const metricDef = METRICS.find(m => m.key === metric)!
 
   return (
@@ -127,28 +138,32 @@ export default function EntryAnalysis({ trades, onSelect }: {
         建玉 <strong className="text-[var(--text-primary)]">{ps.length}</strong> 件 ・
         勝率 <strong className="text-[var(--text-primary)]">{fmtPct(ys.length ? ys.filter(y => y > 0).length / ys.length : null)}</strong> ・
         中央 <strong className="text-[var(--text-primary)]">{fmtR(median(ys))}</strong> ・
-        平均 {fmtR(ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : null)}
+        平均 {fmtR(ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : null)} ・
+        合計 {fmtR(ys.reduce((a, b) => a + b, 0))} ・
+        大負け（{BIG_LOSS_R}R 以下）{ys.filter(y => y <= BIG_LOSS_R).length} 件
         <span className="ml-2 text-[var(--text-muted)]">物差し = {metricDef.label}（{metricDef.note}）。1R = 買う前日の ATR14</span>
       </p>
 
       {ps.length === 0 ? (
         <p className="text-small text-[var(--text-muted)]">対象の建玉がありません。</p>
       ) : (
-        <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
+        <div className="space-y-4">
           <ListA
-            corrs={corrs} ps={ps} metric={metric} current={current} onPick={setSel}
+            stats={sorted} ps={ps} metric={metric} current={current} onPick={setSel}
+            sortMode={sortMode} onSortMode={setSortMode}
             exportText={() => exportForChat(ps, metric, [
               PERIODS.find(p => p.key === period)!.label,
               setup ? `Setup = ${setup}` : 'Setup すべて',
               excludeSameDay ? '同日決済を除く' : '同日決済を含む',
-            ])}
+            ], stats)}
           />
           <DetailB ps={ps} metric={metric} current={current} onSelect={onSelect} />
         </div>
       )}
 
       <p className="text-caption text-[var(--text-muted)]">
-        件数が少ないうちは傾向の目安。100 件を超えたら見直す。{NUM_FEATURES.length} 列を同時に見ているので、偶然でも 1〜2 本は強く見える（p 値は出していない）。
+        件数が少ないうちは傾向の目安。100 件を超えたら見直す。{NUM_FEATURES.length} 列を同時に見ているので、偶然でも 1〜2 本は強く見える。
+        q（値のある列の数で補正した FDR）が 0.1 未満で、前半と後半の rho が同じ向きなら、偶然ではなさそうと読めます。
       </p>
     </div>
   )
@@ -156,13 +171,15 @@ export default function EntryAnalysis({ trades, onSelect }: {
 
 // ── A. 効き方の一覧 ─────────────────────────────────────────────────
 
-function ListA({ corrs, ps, metric, current, onPick, exportText }: {
-  corrs: ReturnType<typeof correlations>
+function ListA({ stats, ps, metric, current, onPick, exportText, sortMode, onSortMode }: {
+  stats: FeatureStat[]
   ps: Position[]
   metric: Metric
   current: Sel
   onPick: (s: Sel) => void
   exportText: () => string
+  sortMode: SortMode
+  onSortMode: (m: SortMode) => void
 }) {
   // コピーできなかった環境（権限なし・http など）では本文を出して手でコピーしてもらう
   const [copy, setCopy] = useState<{ state: 'idle' | 'done' } | { state: 'manual'; text: string }>({ state: 'idle' })
@@ -176,7 +193,7 @@ function ListA({ corrs, ps, metric, current, onPick, exportText }: {
       setCopy({ state: 'manual', text })
     }
   }
-  const maxAbs = Math.max(0.3, ...corrs.map(c => Math.abs(c.rho ?? 0)))
+  const maxAbs = Math.max(0.3, ...stats.map(c => Math.abs(c.rho ?? 0)))
   return (
     <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] shadow-sm p-4">
       <div className="flex items-center justify-between gap-2 mb-1">
@@ -188,6 +205,9 @@ function ListA({ corrs, ps, metric, current, onPick, exportText }: {
         >
           {copy.state === 'done' ? 'コピーしました' : 'チャット用にコピー'}
         </button>
+      </div>
+      <div className="mb-2">
+        <Seg value={sortMode} options={[{ key: 'rho', label: 'rho 順' }, { key: 'auc', label: '大負け AUC 順' }]} onChange={onSortMode} />
       </div>
       {copy.state === 'manual' && (
         <div className="mb-3">
@@ -202,51 +222,81 @@ function ListA({ corrs, ps, metric, current, onPick, exportText }: {
           <button onClick={() => setCopy({ state: 'idle' })} className="text-caption text-[var(--text-secondary)] underline">閉じる</button>
         </div>
       )}
-      <p className="text-caption text-[var(--text-muted)] mb-3">
-        順位相関 rho。<span style={{ color: LOSS }}>赤</span> = 値が大きいほど悪い、<span style={{ color: WIN }}>青</span> = 大きいほど良い。クリックで右に中身。
+      <p className="text-caption text-[var(--text-muted)] mb-2">
+        rho = 順位相関。<span style={{ color: LOSS }}>赤</span> = 値が大きいほど悪い、<span style={{ color: WIN }}>青</span> = 大きいほど良い。
+        q = 並べ替え検定の p を、値のある {stats.filter(x => x.p != null).length} 列で補正した FDR（小さいほど偶然らしくない）。
+        前半 / 後半 = 建玉を買った日順に半分に分けた rho。
+        大負け AUC = {BIG_LOSS_R}R 以下で終わった建玉のほうが値が大きい確率（0.5 = 差なし、<span style={{ color: LOSS }}>0.5 より上</span> = 値が大きいと大負けしやすい）。
+        行をクリックで下に中身。
       </p>
-      <ul className="space-y-0.5">
-        {corrs.map(c => {
-          const active = current.kind === 'num' && current.key === c.f.key
-          const low = c.n < LOW_N
-          const w = c.rho != null ? (Math.abs(c.rho) / maxAbs) * 50 : 0
-          return (
-            <li key={String(c.f.key)}>
-              <button
-                onClick={() => onPick({ kind: 'num', key: String(c.f.key) })}
-                className={`w-full grid grid-cols-[7.5rem_1fr_6.5rem] items-center gap-2 px-1.5 py-1 rounded text-left text-caption ${
-                  active ? 'bg-[var(--sem-focus-bg)]' : 'hover:bg-[var(--bg-primary)]'
-                }`}
-                style={{ opacity: low ? 0.55 : 1 }}
-                aria-pressed={active}
-              >
-                <span className="truncate text-[var(--text-primary)]" title={String(c.f.key)}>{c.f.label}</span>
-                <span className="relative h-3">
-                  <span className="absolute inset-y-0 left-1/2 w-px bg-[var(--border-strong)]" />
-                  {c.rho != null && (
-                    <span
-                      className="absolute inset-y-0 rounded-sm"
-                      style={{
-                        background: c.rho < 0 ? LOSS : WIN,
-                        width: `${w}%`,
-                        left: c.rho < 0 ? `${50 - w}%` : '50%',
-                      }}
-                    />
-                  )}
-                </span>
-                <span className="num text-right text-[var(--text-secondary)] whitespace-nowrap">
-                  {c.rho != null ? `${c.rho > 0 ? '+' : ''}${c.rho.toFixed(3)}` : '—'}
-                  <span className="text-[var(--text-muted)]"> n={c.n}</span>
-                  {low && <span className="block text-[10px] text-[var(--text-muted)]">件数が少ない</span>}
-                </span>
-              </button>
-            </li>
-          )
-        })}
-      </ul>
+      <div className="overflow-x-auto -mx-1">
+        <table className="w-full min-w-[640px] text-caption num">
+          <thead className="text-[var(--text-muted)]">
+            <tr className="text-left">
+              <th className="font-normal px-1.5 py-1">列</th>
+              <th className="font-normal px-1.5 py-1 w-[22%]">rho</th>
+              <th className="font-normal px-1.5 py-1 text-right">rho</th>
+              <th className="font-normal px-1.5 py-1 text-right">n</th>
+              <th className="font-normal px-1.5 py-1 text-right" title="並べ替え検定の p を BH 法で補正した FDR">q</th>
+              <th className="font-normal px-1.5 py-1 text-right">前半</th>
+              <th className="font-normal px-1.5 py-1 text-right">後半</th>
+              <th className="font-normal px-1.5 py-1 text-right">大負け AUC</th>
+              <th className="font-normal px-1.5 py-1 text-right" title="AUC の並べ替え p を BH 法で補正">AUC q</th>
+            </tr>
+          </thead>
+          <tbody>
+            {stats.map(c => {
+              const active = current.kind === 'num' && current.key === c.f.key
+              const low = c.n < LOW_N
+              const w = c.rho != null ? (Math.abs(c.rho) / maxAbs) * 50 : 0
+              const flip = c.rhoH1 != null && c.rhoH2 != null && Math.sign(c.rhoH1) !== Math.sign(c.rhoH2)
+              const aucDev = c.auc != null ? c.auc - 0.5 : 0
+              return (
+                <tr
+                  key={String(c.f.key)}
+                  onClick={() => onPick({ kind: 'num', key: String(c.f.key) })}
+                  className={`cursor-pointer border-t border-[var(--border-subtle,var(--border))] ${active ? 'bg-[var(--sem-focus-bg)]' : 'hover:bg-[var(--bg-primary)]'}`}
+                  style={{ opacity: low ? 0.55 : 1 }}
+                  aria-selected={active}
+                >
+                  <td className="px-1.5 py-1 text-[var(--text-primary)] whitespace-nowrap" title={String(c.f.key)}>
+                    {c.f.label}
+                    {c.f.lookahead && <span className="ml-1 text-[10px] text-[var(--sem-watch-fg)]">先読み</span>}
+                    {low && <span className="ml-1 text-[10px] text-[var(--text-muted)]">件数が少ない</span>}
+                  </td>
+                  <td className="px-1.5 py-1">
+                    <span className="relative block h-3">
+                      <span className="absolute inset-y-0 left-1/2 w-px bg-[var(--border-strong)]" />
+                      {c.rho != null && (
+                        <span
+                          className="absolute inset-y-0 rounded-sm"
+                          style={{ background: c.rho < 0 ? LOSS : WIN, width: `${w}%`, left: c.rho < 0 ? `${50 - w}%` : '50%' }}
+                        />
+                      )}
+                    </span>
+                  </td>
+                  <td className="px-1.5 py-1 text-right text-[var(--text-secondary)]">{fmtSigned(c.rho, 3)}</td>
+                  <td className="px-1.5 py-1 text-right text-[var(--text-muted)]">{c.n}</td>
+                  <td className={`px-1.5 py-1 text-right ${c.q != null && c.q < 0.1 ? 'font-medium text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>{fmtP(c.q)}</td>
+                  <td className="px-1.5 py-1 text-right text-[var(--text-secondary)]" title={`n=${c.nH1}`}>{fmtSigned(c.rhoH1, 2)}</td>
+                  <td className="px-1.5 py-1 text-right text-[var(--text-secondary)]" title={`n=${c.nH2}${flip ? '。前半と向きが逆' : ''}`}>
+                    {fmtSigned(c.rhoH2, 2)}{flip && <span className="ml-0.5 text-[var(--sem-watch-fg)]" aria-label="前半と向きが逆">⇄</span>}
+                  </td>
+                  <td className="px-1.5 py-1 text-right" style={{ color: Math.abs(aucDev) >= 0.2 ? (aucDev > 0 ? LOSS : WIN) : 'var(--text-secondary)' }}
+                      title={c.auc != null ? `大負け ${c.nBig} 件の中央値 ${c.medBig?.toFixed(2)} / それ以外 ${c.medRest?.toFixed(2)}` : '大負けが無い'}>
+                    {c.auc != null ? c.auc.toFixed(2) : '—'}
+                  </td>
+                  <td className={`px-1.5 py-1 text-right ${c.qAuc != null && c.qAuc < 0.1 ? 'font-medium text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>{fmtP(c.qAuc)}</td>
+                </tr>
+              )
+            })}
+          </tbody>
+        </table>
+      </div>
+      <p className="text-caption text-[var(--text-muted)] mt-1">⇄ = 前半と後半で rho の向きが逆（その列の効き方は安定していない）。q・AUC q が 0.1 未満の値は太字。</p>
 
       <h4 className="text-caption font-medium text-[var(--text-primary)] mt-4 mb-1">区分</h4>
-      <div className="space-y-2">
+      <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
         {CAT_FEATURES.map(f => {
           const { buckets } = catBuckets(ps, f, metric)
           const active = current.kind === 'cat' && current.key === f.key
@@ -271,6 +321,7 @@ function ListA({ corrs, ps, metric, current, onPick, exportText }: {
                         <td>n={b.n}</td>
                         <td>勝率 {fmtPct(b.winRate)}</td>
                         <td className="text-right">中央 {fmtR(b.median)}</td>
+                        <td className="text-right">大負け {b.nBig}</td>
                       </tr>
                     ))}
                   </tbody>
@@ -313,8 +364,11 @@ function Cards({ buckets }: { buckets: Bucket[] }) {
           </div>
           <div className="text-title font-medium text-[var(--text-primary)] num">勝率 {fmtPct(b.winRate)}</div>
           <div className="text-caption text-[var(--text-secondary)] num">
-            中央 {fmtR(b.median)}
+            中央 {fmtR(b.median)} ・ 合計 {fmtR(b.sum)}
             <span className="ml-2 text-[var(--text-muted)]">平均 {fmtR(b.mean)}</span>
+          </div>
+          <div className="text-caption num" style={{ color: b.nBig > 0 ? LOSS : 'var(--text-muted)' }}>
+            大負け {b.nBig} 件（{fmtPct(b.n ? b.nBig / b.n : null)}）
           </div>
         </div>
       ))}
@@ -555,7 +609,8 @@ function Legend({ onSelect }: { onSelect: boolean }) {
   return (
     <p className="text-caption text-[var(--text-muted)]">
       <span style={{ color: WIN }}>●</span> 勝ち（&gt; 0）　<span style={{ color: LOSS }}>▲</span> 負け（≤ 0）。
-      件数がほぼ 3 等分になるよう順位で分けています。平均は大勝ち 1 件で大きく動くので中央 R を見てください。
+      件数がほぼ 3 等分になるよう順位で分けています（同じ値は同じ区分。値の種類が少ないと件数が偏ります）。
+      平均と合計は大勝ち 1 件で大きく動くので、中央 R と大負け（{BIG_LOSS_R}R 以下）の件数も見てください。
       {onSelect && ' 点をクリックで決済済み一覧のその建玉へ。'}
     </p>
   )

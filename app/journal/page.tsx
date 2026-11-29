@@ -14,6 +14,8 @@ import JournalSummary, { RBasisToggle, RDistribution } from '@/components/journa
 import ExpectancyBreakdown from '@/components/journal/ExpectancyBreakdown'
 import MfeCaptureChart from '@/components/journal/MfeCaptureChart'
 import EntryAnalysis from '@/components/journal/EntryAnalysis'
+import SizeAnalysis from '@/components/journal/SizeAnalysis'
+import RuleLab from '@/components/journal/RuleLab'
 import ClosedTradesTable from '@/components/journal/ClosedTradesTable'
 import { computeRStats, preferredBasis, rOf, RBasis } from '@/lib/rStats'
 import { todayJST } from '@/lib/dates'
@@ -24,12 +26,14 @@ import PageHeader from '@/components/shared/PageHeader'
 // R は ATR 基準が標準。損切り基準は切り替えで残す（損切り価格を記録したトレードだけ）。
 // risk_settings は口座資金などの既定値置き場（株数計算・総建玉 % 表示）。
 
-type AnalysisTab = 'equity' | 'dist' | 'breakdown' | 'mfe'
+type AnalysisTab = 'equity' | 'dist' | 'breakdown' | 'mfe' | 'size' | 'rules'
 const ANALYSIS_TABS: { key: AnalysisTab; label: string }[] = [
   { key: 'equity', label: '資産曲線' },
   { key: 'dist', label: '分布' },
   { key: 'breakdown', label: '切り口別' },
   { key: 'mfe', label: '取り逃し' },
+  { key: 'size', label: 'サイズ' },
+  { key: 'rules', label: 'ルール検証' },
 ]
 
 function SectionHeading({ children, right }: { children: React.ReactNode; right?: React.ReactNode }) {
@@ -181,6 +185,8 @@ export default function JournalPage() {
             {tab === 'dist' && <RDistribution stats={rStats} />}
             {tab === 'breakdown' && <ExpectancyBreakdown trades={trades} basis={basis} />}
             {tab === 'mfe' && <MfeCaptureChart trades={closedTrades} basis={basis} onSelect={openTrade} />}
+            {tab === 'size' && <SizeAnalysis trades={closedTrades} onSelect={openTrade} />}
+            {tab === 'rules' && <RuleLab trades={closedTrades} />}
           </section>
 
           {/* エントリー分析: タブに入れず常に出す（どんな状況で買うと良かったか） */}
