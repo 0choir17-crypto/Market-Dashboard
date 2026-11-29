@@ -10,7 +10,7 @@ import { Trade } from '@/types/trades'
 import { todayJST } from '@/lib/dates'
 import {
   Bucket, CAT_FEATURES, CatFeature, CatPt, LOW_N, METRICS, Metric, NUM_FEATURES, NumFeature, Position, Pt,
-  catBuckets, correlations, median, pointsFor, quantile, tertiles, toPositions,
+  catBuckets, correlations, exportForChat, median, pointsFor, quantile, tertiles, toPositions,
 } from '@/lib/entryFeatures'
 
 const WIN = 'var(--sem-focus-fg)'
@@ -135,7 +135,14 @@ export default function EntryAnalysis({ trades, onSelect }: {
         <p className="text-small text-[var(--text-muted)]">対象の建玉がありません。</p>
       ) : (
         <div className="grid gap-4 lg:grid-cols-[minmax(0,5fr)_minmax(0,7fr)]">
-          <ListA corrs={corrs} ps={ps} metric={metric} current={current} onPick={setSel} />
+          <ListA
+            corrs={corrs} ps={ps} metric={metric} current={current} onPick={setSel}
+            exportText={() => exportForChat(ps, metric, [
+              PERIODS.find(p => p.key === period)!.label,
+              setup ? `Setup = ${setup}` : 'Setup すべて',
+              excludeSameDay ? '同日決済を除く' : '同日決済を含む',
+            ])}
+          />
           <DetailB ps={ps} metric={metric} current={current} onSelect={onSelect} />
         </div>
       )}
@@ -149,17 +156,52 @@ export default function EntryAnalysis({ trades, onSelect }: {
 
 // ── A. 効き方の一覧 ─────────────────────────────────────────────────
 
-function ListA({ corrs, ps, metric, current, onPick }: {
+function ListA({ corrs, ps, metric, current, onPick, exportText }: {
   corrs: ReturnType<typeof correlations>
   ps: Position[]
   metric: Metric
   current: Sel
   onPick: (s: Sel) => void
+  exportText: () => string
 }) {
+  // コピーできなかった環境（権限なし・http など）では本文を出して手でコピーしてもらう
+  const [copy, setCopy] = useState<{ state: 'idle' | 'done' } | { state: 'manual'; text: string }>({ state: 'idle' })
+  async function doCopy() {
+    const text = exportText()
+    try {
+      await navigator.clipboard.writeText(text)
+      setCopy({ state: 'done' })
+      setTimeout(() => setCopy(c => (c.state === 'done' ? { state: 'idle' } : c)), 2000)
+    } catch {
+      setCopy({ state: 'manual', text })
+    }
+  }
   const maxAbs = Math.max(0.3, ...corrs.map(c => Math.abs(c.rho ?? 0)))
   return (
     <div className="bg-[var(--bg-card)] rounded-xl border border-[var(--border)] shadow-sm p-4">
-      <h3 className="text-small font-medium text-[var(--text-primary)] mb-1">効き方の一覧</h3>
+      <div className="flex items-center justify-between gap-2 mb-1">
+        <h3 className="text-small font-medium text-[var(--text-primary)]">効き方の一覧</h3>
+        <button
+          onClick={doCopy}
+          title="列の中身・n・rho・3 分割の成績を Markdown でコピー（AI チャットに貼って分析させる用）"
+          className="text-caption px-2 py-0.5 rounded-md border border-[var(--border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] hover:bg-[var(--bg-primary)]"
+        >
+          {copy.state === 'done' ? 'コピーしました' : 'チャット用にコピー'}
+        </button>
+      </div>
+      {copy.state === 'manual' && (
+        <div className="mb-3">
+          <p className="text-caption text-[var(--text-muted)] mb-1">自動でコピーできませんでした。下を全選択してコピーしてください。</p>
+          <textarea
+            readOnly
+            value={copy.text}
+            rows={8}
+            onFocus={e => e.currentTarget.select()}
+            className="w-full text-caption font-mono border border-[var(--border-strong)] rounded-lg p-2 bg-[var(--bg-primary)]"
+          />
+          <button onClick={() => setCopy({ state: 'idle' })} className="text-caption text-[var(--text-secondary)] underline">閉じる</button>
+        </div>
+      )}
       <p className="text-caption text-[var(--text-muted)] mb-3">
         順位相関 rho。<span style={{ color: LOSS }}>赤</span> = 値が大きいほど悪い、<span style={{ color: WIN }}>青</span> = 大きいほど良い。クリックで右に中身。
       </p>
