@@ -1,7 +1,7 @@
 'use client'
 
 // エントリー分析: どんな状況で買ったときに成績が良かった / 悪かったか。
-//   A. 効き方の一覧 … 状況の列ごとに、建玉単位の順位相関 rho・並べ替え p の FDR q・前半 / 後半の rho・
+//   A. 効き方の一覧 … 状況の列ごとに、建玉単位の順位相関 rho・前半 / 後半の rho・
 //                      大負け AUC を表に。rho 順と AUC 順を切り替えられる
 //   B. 列の中身     … A の行（区分は箱）をクリックするとその下に開く。3 分割のカード + 散布図（区分の列は strip plot）。
 //                      もう一度クリックで閉じる
@@ -38,9 +38,6 @@ function fmtPct(v: number | null): string {
 }
 function fmtSigned(v: number | null, d: number): string {
   return v == null || !Number.isFinite(v) ? '—' : `${v > 0 ? '+' : ''}${v.toFixed(d)}`
-}
-function fmtP(v: number | null): string {
-  return v == null ? '—' : v < 0.001 ? '<.001' : v.toFixed(3).replace(/^0/, '')
 }
 function fmtX(v: number, unit: string): string {
   const a = Math.abs(v)
@@ -106,7 +103,6 @@ export default function EntryAnalysis({ trades, onSelect }: {
     )
   }, [all, metric, period, setup, excludeSameDay])
 
-  // 並べ替え検定は列 × 2000 回。建玉 100 件程度なら数十 ms
   const stats = useMemo(() => featureStats(ps, metric), [ps, metric])
   const sorted = useMemo(() => sortFeatureStats(stats, sort.key, sort.dir), [stats, sort])
   const ys = ps.map(p => p.m[metric] as number)
@@ -166,8 +162,7 @@ export default function EntryAnalysis({ trades, onSelect }: {
       )}
 
       <p className="text-caption text-[var(--text-muted)]">
-        件数が少ないうちは傾向の目安。100 件を超えたら見直す。{NUM_FEATURES.length} 列を同時に見ているので、偶然でも 1〜2 本は強く見える。
-        q（値のある列の数で補正した FDR）が 0.1 未満で、前半と後半の rho が同じ向きなら、偶然ではなさそうと読めます。
+        件数が少ないうちは傾向の目安。100 件を超えたら見直す。前半と後半の rho が同じ向きの列ほど、時期によらず同じ傾向が出ています。
       </p>
     </div>
   )
@@ -239,14 +234,10 @@ function ListA({ stats, ps, metric, current, onPick, detail, exportText, sort, o
           <dd>列の値と成績の順位相関（−1〜+1）。±0.3 前後でやや強め、0 付近は関係なし</dd>
           <dt className="text-[var(--text-primary)]">件数</dt>
           <dd>その列に値がある建玉の数。{LOW_N} 未満は薄く表示（少なすぎて当てにならない）</dd>
-          <dt className="text-[var(--text-primary)]">q</dt>
-          <dd>その関係が偶然である可能性の目安（値のある {stats.filter(x => x.p != null).length} 列を同時に見ている分を補正済み）。小さいほど偶然らしくない。0.1 未満は太字</dd>
           <dt className="text-[var(--text-primary)]">前半 / 後半</dt>
-          <dd>建玉を買った日順に半分に分けて出し直した rho。両方同じ向きなら効き方が安定。⇄ = 向きが逆（不安定）</dd>
+          <dd>建玉を買った日の古い順に並べて半分に分け、古いほう（前半）と新しいほう（後半）でそれぞれ出し直した rho。両方同じ向きなら昔も最近も同じ傾向。⇄ = 向きが逆（時期によって変わる）</dd>
           <dt className="text-[var(--text-primary)]">大負け AUC</dt>
           <dd>{BIG_LOSS_R}R 以下で終わった建玉と、それ以外を見分ける力。0.5 = 差なし。<span style={{ color: LOSS }}>1 に近い</span> = 値が大きいと大負けしやすい、<span style={{ color: WIN }}>0 に近い</span> = 値が小さいと大負けしやすい</dd>
-          <dt className="text-[var(--text-primary)]">AUC q</dt>
-          <dd>大負け AUC が偶然である可能性の目安。0.1 未満は太字</dd>
         </dl>
       </details>
       <div className="overflow-x-auto -mx-1">
@@ -258,11 +249,9 @@ function ListA({ stats, ps, metric, current, onPick, detail, exportText, sort, o
                 ['strength', '効き方', 'text-left w-[20%]', 'rho の強さ（絶対値）で並べる'],
                 ['rho', 'rho', 'text-right', '順位相関。小さい順 = 値が大きいほど悪い列が上'],
                 ['n', '件数', 'text-right', '値がある建玉の数'],
-                ['q', 'q', 'text-right', 'rho が偶然である可能性（小さい順 = 偶然らしくない列が上）'],
                 ['h1', '前半', 'text-right', '前半の建玉だけの rho'],
                 ['h2', '後半', 'text-right', '後半の建玉だけの rho'],
                 ['auc', '大負け AUC', 'text-right', '大きい順 = 値が大きいと大負けしやすい列が上'],
-                ['qAuc', 'AUC q', 'text-right', '大負け AUC が偶然である可能性'],
               ] as [ListSortKey, string, string, string][]).map(([k, label, cls, tip]) => {
                 const on = sort.key === k
                 return (
@@ -314,7 +303,6 @@ function ListA({ stats, ps, metric, current, onPick, detail, exportText, sort, o
                   </td>
                   <td className="px-1.5 py-1 text-right text-[var(--text-secondary)]">{fmtSigned(c.rho, 3)}</td>
                   <td className="px-1.5 py-1 text-right text-[var(--text-muted)]">{c.n}</td>
-                  <td className={`px-1.5 py-1 text-right ${c.q != null && c.q < 0.1 ? 'font-medium text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>{fmtP(c.q)}</td>
                   <td className="px-1.5 py-1 text-right text-[var(--text-secondary)]" title={`n=${c.nH1}`}>{fmtSigned(c.rhoH1, 2)}</td>
                   <td className="px-1.5 py-1 text-right text-[var(--text-secondary)]" title={`n=${c.nH2}${flip ? '。前半と向きが逆' : ''}`}>
                     {fmtSigned(c.rhoH2, 2)}{flip && <span className="ml-0.5 text-[var(--sem-watch-fg)]" aria-label="前半と向きが逆">⇄</span>}
@@ -323,11 +311,10 @@ function ListA({ stats, ps, metric, current, onPick, detail, exportText, sort, o
                       title={c.auc != null ? `大負け ${c.nBig} 件の中央値 ${c.medBig?.toFixed(2)} / それ以外 ${c.medRest?.toFixed(2)}` : '大負けが無い'}>
                     {c.auc != null ? c.auc.toFixed(2) : '—'}
                   </td>
-                  <td className={`px-1.5 py-1 text-right ${c.qAuc != null && c.qAuc < 0.1 ? 'font-medium text-[var(--text-primary)]' : 'text-[var(--text-muted)]'}`}>{fmtP(c.qAuc)}</td>
                 </tr>
                 {active && (
                   <tr>
-                    <td colSpan={9} className="p-0 pb-2">
+                    <td colSpan={7} className="p-0 pb-2">
                       {/* 表は横スクロールするので、中身は見えている幅に固定して左に貼り付ける */}
                       <div className="sticky left-0 w-[calc(100vw-4.5rem)] sm:w-auto max-w-full pt-1">{detail({ kind: 'num', key: String(c.f.key) })}</div>
                     </td>
@@ -339,7 +326,7 @@ function ListA({ stats, ps, metric, current, onPick, detail, exportText, sort, o
           </tbody>
         </table>
       </div>
-      <p className="text-caption text-[var(--text-muted)] mt-1">⇄ = 前半と後半で rho の向きが逆（その列の効き方は安定していない）。q・AUC q が 0.1 未満の値は太字。</p>
+      <p className="text-caption text-[var(--text-muted)] mt-1">⇄ = 前半と後半で rho の向きが逆（その列の効き方は時期によって変わっている）。</p>
 
       <h4 className="text-caption font-medium text-[var(--text-primary)] mt-4 mb-1">区分</h4>
       <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">

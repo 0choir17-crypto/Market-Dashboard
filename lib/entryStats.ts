@@ -1,7 +1,5 @@
 // エントリー分析の統計・ルール検証・サイズの集計（画面から呼ぶ純粋関数）。
 // 計算方法は分析スクリプト（s3_uni.py / s5_rules.py / s6_size.py）に合わせている:
-//   並べ替え p   … 順位相関の符号を無視した両側。乱数は固定シードなので毎回同じ値になる
-//   FDR q        … Benjamini-Hochberg（値のある列の数で補正）
 //   大負け AUC   … 大負け（BIG_LOSS_R 以下）の建玉のほうが列の値が大きい確率。0.5 = 差なし
 //   前半 / 後半  … 建玉を買った日順に並べて半分に分ける（奇数なら後半が 1 件多い）
 //   拡張ウィンドウ … その建玉を買った日より前に決済が済んだ建玉だけで閾値を決め、その建玉に当てる
@@ -10,26 +8,6 @@ import {
   BIG_LOSS_R, Bucket, CAT_FEATURES, LOW_N, METRICS, Metric, NUM_FEATURES, NumFeature, Position,
   catBuckets, median, numOf, ranks, rangeText, spearman, summarize, tertiles, pointsFor, tieTertileIndex,
 } from '@/lib/entryFeatures'
-
-// ── 乱数（固定シード）────────────────────────────────────────────────
-
-function mulberry32(seed: number) {
-  let a = seed >>> 0
-  return () => {
-    a = (a + 0x6d2b79f5) >>> 0
-    let t = a
-    t = Math.imul(t ^ (t >>> 15), t | 1)
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61)
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296
-  }
-}
-
-function shuffleInPlace(a: number[], rnd: () => number) {
-  for (let i = a.length - 1; i > 0; i--) {
-    const j = Math.floor(rnd() * (i + 1))
-    const t = a[i]; a[i] = a[j]; a[j] = t
-  }
-}
 
 // ── 並べ順・前半後半・DD ─────────────────────────────────────────────
 
@@ -70,16 +48,12 @@ export type FeatureStat = {
   f: NumFeature
   n: number
   rho: number | null
-  p: number | null
-  q: number | null
   rhoH1: number | null
   nH1: number
   rhoH2: number | null
   nH2: number
   /** 大負けの建玉のほうが値が大きい確率（0.5 = 差なし）。大負けが 0 件なら null */
   auc: number | null
-  pAuc: number | null
-  qAuc: number | null
   nBig: number
   medBig: number | null
   medRest: number | null
@@ -87,92 +61,40 @@ export type FeatureStat = {
 
 const MIN_N = 8
 
-function permP(x: number[], y: number[], nperm: number, rnd: () => number): { rho: number; p: number } | null {
-  const rx = ranks(x), ry = ranks(y)
-  const n = rx.length
-  const mx = rx.reduce((a, b) => a + b, 0) / n, my = ry.reduce((a, b) => a + b, 0) / n
-  const cx = rx.map(v => v - mx), cy = ry.map(v => v - my)
-  const d = Math.sqrt(cx.reduce((a, v) => a + v * v, 0) * cy.reduce((a, v) => a + v * v, 0))
-  if (!(d > 0)) return null
-  let obs = 0
-  for (let i = 0; i < n; i++) obs += cx[i] * cy[i]
-  obs /= d
-  const perm = [...cy]
-  let hit = 0
-  for (let k = 0; k < nperm; k++) {
-    shuffleInPlace(perm, rnd)
-    let s = 0
-    for (let i = 0; i < n; i++) s += cx[i] * perm[i]
-    if (Math.abs(s / d) >= Math.abs(obs) - 1e-12) hit++
-  }
-  return { rho: obs, p: (hit + 1) / (nperm + 1) }
-}
-
-function aucBig(x: number[], big: boolean[], nperm: number, rnd: () => number): { auc: number; p: number } | null {
+/** 大負けの建玉のほうが値が大きい確率（同じ値は半分と数える）。大負けが 0 件か全件なら null */
+function aucBig(x: number[], big: boolean[]): number | null {
   const r = ranks(x)
   const n1 = big.filter(Boolean).length, n0 = x.length - n1
   if (n1 === 0 || n0 === 0) return null
-  const u = (rs: number) => (rs - (n1 * (n1 + 1)) / 2) / (n1 * n0)
-  const auc = u(r.reduce((a, v, i) => a + (big[i] ? v : 0), 0))
-  const idx = r.map((_, i) => i)
-  let hit = 0
-  for (let k = 0; k < nperm; k++) {
-    shuffleInPlace(idx, rnd)
-    let s = 0
-    for (let i = 0; i < n1; i++) s += r[idx[i]]
-    if (Math.abs(u(s) - 0.5) >= Math.abs(auc - 0.5) - 1e-12) hit++
-  }
-  return { auc, p: (hit + 1) / (nperm + 1) }
+  const rs = r.reduce((a, v, i) => a + (big[i] ? v : 0), 0)
+  return (rs - (n1 * (n1 + 1)) / 2) / (n1 * n0)
 }
 
-/** Benjamini-Hochberg。null は補正の数に入れない */
-export function bhQ(ps: (number | null)[]): (number | null)[] {
-  const idx = ps.map((p, i) => [p, i] as const).filter((t): t is readonly [number, number] => t[0] != null)
-  const m = idx.length
-  const out: (number | null)[] = ps.map(() => null)
-  if (m === 0) return out
-  idx.sort((a, b) => a[0] - b[0])
-  let run = 1
-  for (let k = m - 1; k >= 0; k--) {
-    run = Math.min(run, (idx[k][0] * m) / (k + 1))
-    out[idx[k][1]] = Math.min(run, 1)
-  }
-  return out
-}
-
-export function featureStats(ps: Position[], metric: Metric, nperm = 2000): FeatureStat[] {
-  const rnd = mulberry32(20261129)
+export function featureStats(ps: Position[], metric: Metric): FeatureStat[] {
   const h1 = firstHalfIds(ps)
-  const res: FeatureStat[] = NUM_FEATURES.map(f => {
+  return NUM_FEATURES.map(f => {
     const pts = pointsFor(ps, f, metric)
     const xs = pts.map(q => q.x), ys = pts.map(q => q.y)
     const base: FeatureStat = {
-      f, n: pts.length, rho: null, p: null, q: null, rhoH1: null, nH1: 0, rhoH2: null, nH2: 0,
-      auc: null, pAuc: null, qAuc: null, nBig: 0, medBig: null, medRest: null,
+      f, n: pts.length, rho: null, rhoH1: null, nH1: 0, rhoH2: null, nH2: 0,
+      auc: null, nBig: 0, medBig: null, medRest: null,
     }
     if (pts.length < MIN_N || new Set(xs).size < 3) return { ...base, rho: spearman(xs, ys) }
-    const pr = permP(xs, ys, nperm, rnd)
     const a = pts.filter(q => h1.has(q.p.id)), b = pts.filter(q => !h1.has(q.p.id))
     const half = (g: typeof pts) =>
       g.length >= 5 && new Set(g.map(q => q.x)).size > 1 ? spearman(g.map(q => q.x), g.map(q => q.y)) : null
     const big = ys.map(y => y <= BIG_LOSS_R)
-    const au = aucBig(xs, big, Math.floor(nperm / 2), rnd)
     return {
       ...base,
-      rho: pr?.rho ?? null,
-      p: pr?.p ?? null,
+      rho: spearman(xs, ys),
       rhoH1: half(a), nH1: a.length,
       rhoH2: half(b), nH2: b.length,
-      auc: au?.auc ?? null,
-      pAuc: au?.p ?? null,
+      auc: aucBig(xs, big),
       nBig: big.filter(Boolean).length,
       medBig: median(xs.filter((_, i) => big[i])),
       medRest: median(xs.filter((_, i) => !big[i])),
     }
   })
-  const q = bhQ(res.map(r => r.p))
-  const qa = bhQ(res.map(r => r.pAuc))
-  return res.map((r, i) => ({ ...r, q: q[i], qAuc: qa[i] }))
 }
 
 export type SortMode = 'rho' | 'auc'
@@ -451,9 +373,6 @@ function r3(v: number | null): string {
 function pct(v: number | null): string {
   return v == null ? '—' : `${Math.round(v * 100)}%`
 }
-function p3(v: number | null): string {
-  return v == null ? '—' : v < 0.001 ? '<0.001' : v.toFixed(3)
-}
 function bucketText(b: Bucket): string {
   return `${b.label}(${b.range}) n=${b.n} 勝率${pct(b.winRate)} 中央${r2(b.median)}R 合計${r2(b.sum)}R 大負け${b.nBig}`
 }
@@ -470,7 +389,7 @@ export function exportForChat(ps: Position[], metric: Metric, conditions: string
   L.push(`- 物差し: ${m.label}（${m.key}）= ${m.note}。1R = 買う前日の ATR14 (Wilder)`)
   L.push('- 状況の列は「買った日の前営業日の終値」時点の値。ただし（先読み）と書いた列は買った後に決まる値を含む')
   L.push('- rho = 列の値と物差しのスピアマン順位相関。マイナス = 値が大きいほど成績が悪い')
-  L.push(`- p = 並べ替え検定（両側）、q = 値のある ${stats.filter(x => x.p != null).length} 列で BH 補正した FDR。前半 / 後半 = 建玉を買った日順に半分に分けた rho`)
+  L.push('- 前半 / 後半 = 建玉を買った日の古い順に並べて半分に分け、それぞれで出し直した rho')
   L.push(`- 大負け = 物差し ${BIG_LOSS_R}R 以下。AUC = 大負けの建玉のほうが値が大きい確率（0.5 = 差なし、0.5 未満 = 大負けのほうが値が小さい）`)
   L.push('- 3 分割 = 列の値の順位で件数をほぼ 3 等分（同じ値は同じ区分）。勝率 = 物差し > 0 の割合')
   if (conditions.length) L.push(`- 絞り込み: ${conditions.join(' / ')}`)
@@ -479,13 +398,13 @@ export function exportForChat(ps: Position[], metric: Metric, conditions: string
   L.push(`建玉 ${ys.length} 件 / 勝率 ${pct(ys.length ? ys.filter(y => y > 0).length / ys.length : null)} / 中央 ${r2(median(ys))}R / 平均 ${r2(ys.length ? ys.reduce((a, b) => a + b, 0) / ys.length : null)}R / 合計 ${r2(ys.reduce((a, b) => a + b, 0))}R / 大負け ${ys.filter(y => y <= BIG_LOSS_R).length} 件`)
   L.push('')
   L.push('## 数値の列（|rho| の大きい順）')
-  L.push('| 列 | 表示名 | 中身 | n | rho | p | q | 前半 rho | 後半 rho | 大負け AUC | AUC q | 低い側 | 中 | 高い側 |')
-  L.push('|---|---|---|---|---|---|---|---|---|---|---|---|---|---|')
+  L.push('| 列 | 表示名 | 中身 | n | rho | 前半 rho | 後半 rho | 大負け AUC | 低い側 | 中 | 高い側 |')
+  L.push('|---|---|---|---|---|---|---|---|---|---|---|')
   for (const s of sortStats(stats, 'rho')) {
     const t = tertiles(pointsFor(ps, s.f, metric), s.f)
     const cells = t.length === 3 ? t.map(bucketText) : t.length === 2 ? [bucketText(t[0]), '—', bucketText(t[1])] : ['—', '—', '—']
     const note = [s.f.note, s.f.lookahead ? '先読み' : '', s.n < LOW_N ? `件数が少ない（n<${LOW_N}）` : ''].filter(Boolean).join('。')
-    L.push(`| ${String(s.f.key)} | ${s.f.label} | ${s.f.desc}${note ? `（${note}）` : ''} | ${s.n} | ${r3(s.rho)} | ${p3(s.p)} | ${p3(s.q)} | ${r3(s.rhoH1)} (n=${s.nH1}) | ${r3(s.rhoH2)} (n=${s.nH2}) | ${s.auc == null ? '—' : s.auc.toFixed(2)} | ${p3(s.qAuc)} | ${cells.join(' | ')} |`)
+    L.push(`| ${String(s.f.key)} | ${s.f.label} | ${s.f.desc}${note ? `（${note}）` : ''} | ${s.n} | ${r3(s.rho)} | ${r3(s.rhoH1)} (n=${s.nH1}) | ${r3(s.rhoH2)} (n=${s.nH2}) | ${s.auc == null ? '—' : s.auc.toFixed(2)} | ${cells.join(' | ')} |`)
   }
   L.push('')
   L.push('## 区分の列')
@@ -498,12 +417,12 @@ export function exportForChat(ps: Position[], metric: Metric, conditions: string
 
 // ── 効き方の一覧の並べ替え（見出しクリック）────────────────────────
 
-export type ListSortKey = 'label' | 'strength' | 'rho' | 'n' | 'q' | 'h1' | 'h2' | 'auc' | 'qAuc'
+export type ListSortKey = 'label' | 'strength' | 'rho' | 'n' | 'h1' | 'h2' | 'auc'
 export type SortDir = 'asc' | 'desc'
 
-/** 最初にクリックしたときの向き。q は小さい（偶然らしくない）順、列名は五十音、それ以外は大きい順 */
+/** 最初にクリックしたときの向き。列名は五十音、rho・前半・後半は小さい順、それ以外は大きい順 */
 export const FIRST_DIR: Record<ListSortKey, SortDir> = {
-  label: 'asc', strength: 'desc', rho: 'asc', n: 'desc', q: 'asc', h1: 'asc', h2: 'asc', auc: 'desc', qAuc: 'asc',
+  label: 'asc', strength: 'desc', rho: 'asc', n: 'desc', h1: 'asc', h2: 'asc', auc: 'desc',
 }
 
 function sortValue(s: FeatureStat, key: ListSortKey): number | string | null {
@@ -512,11 +431,9 @@ function sortValue(s: FeatureStat, key: ListSortKey): number | string | null {
     case 'strength': return s.rho == null ? null : Math.abs(s.rho)
     case 'rho': return s.rho
     case 'n': return s.n
-    case 'q': return s.q
     case 'h1': return s.rhoH1
     case 'h2': return s.rhoH2
     case 'auc': return s.auc
-    case 'qAuc': return s.qAuc
   }
 }
 
