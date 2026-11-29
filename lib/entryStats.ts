@@ -495,3 +495,40 @@ export function exportForChat(ps: Position[], metric: Metric, conditions: string
   }
   return L.join('\n')
 }
+
+// ── 効き方の一覧の並べ替え（見出しクリック）────────────────────────
+
+export type ListSortKey = 'label' | 'strength' | 'rho' | 'n' | 'q' | 'h1' | 'h2' | 'auc' | 'qAuc'
+export type SortDir = 'asc' | 'desc'
+
+/** 最初にクリックしたときの向き。q は小さい（偶然らしくない）順、列名は五十音、それ以外は大きい順 */
+export const FIRST_DIR: Record<ListSortKey, SortDir> = {
+  label: 'asc', strength: 'desc', rho: 'asc', n: 'desc', q: 'asc', h1: 'asc', h2: 'asc', auc: 'desc', qAuc: 'asc',
+}
+
+function sortValue(s: FeatureStat, key: ListSortKey): number | string | null {
+  switch (key) {
+    case 'label': return s.f.label
+    case 'strength': return s.rho == null ? null : Math.abs(s.rho)
+    case 'rho': return s.rho
+    case 'n': return s.n
+    case 'q': return s.q
+    case 'h1': return s.rhoH1
+    case 'h2': return s.rhoH2
+    case 'auc': return s.auc
+    case 'qAuc': return s.qAuc
+  }
+}
+
+/** 値の無い列は向きに関係なく最後。同じ値なら |rho| の大きい順 */
+export function sortFeatureStats(st: FeatureStat[], key: ListSortKey, dir: SortDir): FeatureStat[] {
+  const sign = dir === 'asc' ? 1 : -1
+  return [...st].sort((a, b) => {
+    const va = sortValue(a, key), vb = sortValue(b, key)
+    if (va == null && vb == null) return Math.abs(b.rho ?? 0) - Math.abs(a.rho ?? 0)
+    if (va == null) return 1
+    if (vb == null) return -1
+    const c = typeof va === 'string' ? va.localeCompare(vb as string, 'ja') : (va as number) - (vb as number)
+    return c !== 0 ? sign * c : Math.abs(b.rho ?? 0) - Math.abs(a.rho ?? 0)
+  })
+}
