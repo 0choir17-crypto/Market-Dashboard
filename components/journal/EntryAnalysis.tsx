@@ -14,7 +14,7 @@ import {
   BIG_LOSS_R, Bucket, CAT_FEATURES, CatFeature, CatPt, LOW_N, METRICS, Metric, NUM_FEATURES, NumFeature, Position, Pt,
   catBuckets, median, pointsFor, quantile, tertiles, toPositions,
 } from '@/lib/entryFeatures'
-import { FeatureStat, SortMode, exportForChat, featureStats, sortStats } from '@/lib/entryStats'
+import { FIRST_DIR, FeatureStat, ListSortKey, SortDir, exportForChat, featureStats, sortFeatureStats } from '@/lib/entryStats'
 
 const WIN = 'var(--sem-focus-fg)'
 const LOSS = 'var(--negative)'
@@ -86,7 +86,8 @@ export default function EntryAnalysis({ trades, onSelect }: {
   const [setup, setSetup] = useState<string>('')
   const [excludeSameDay, setExcludeSameDay] = useState(false)
   const [sel, setSel] = useState<Sel | null>(null)
-  const [sortMode, setSortMode] = useState<SortMode>('rho')
+  // 見出しクリックで並べ替え。既定は効き方（|rho|）の強い順
+  const [sort, setSort] = useState<{ key: ListSortKey; dir: SortDir }>({ key: 'strength', dir: 'desc' })
 
   const all = useMemo(() => toPositions(trades), [trades])
   const setupOptions = useMemo(() => {
@@ -107,7 +108,7 @@ export default function EntryAnalysis({ trades, onSelect }: {
 
   // 並べ替え検定は列 × 2000 回。建玉 100 件程度なら数十 ms
   const stats = useMemo(() => featureStats(ps, metric), [ps, metric])
-  const sorted = useMemo(() => sortStats(stats, sortMode), [stats, sortMode])
+  const sorted = useMemo(() => sortFeatureStats(stats, sort.key, sort.dir), [stats, sort])
   const ys = ps.map(p => p.m[metric] as number)
   const sameDayCount = all.filter(p => p.sameDay).length
 
@@ -153,7 +154,8 @@ export default function EntryAnalysis({ trades, onSelect }: {
           <ListA
             stats={sorted} ps={ps} metric={metric} current={sel} onPick={pick}
             detail={s => <DetailB ps={ps} metric={metric} current={s} onSelect={onSelect} />}
-            sortMode={sortMode} onSortMode={setSortMode}
+            sort={sort}
+            onSort={k => setSort(cur => (cur.key === k ? { key: k, dir: cur.dir === 'asc' ? 'desc' : 'asc' } : { key: k, dir: FIRST_DIR[k] }))}
             exportText={() => exportForChat(ps, metric, [
               PERIODS.find(p => p.key === period)!.label,
               setup ? `Setup = ${setup}` : 'Setup すべて',
@@ -173,7 +175,7 @@ export default function EntryAnalysis({ trades, onSelect }: {
 
 // ── A. 効き方の一覧 ─────────────────────────────────────────────────
 
-function ListA({ stats, ps, metric, current, onPick, detail, exportText, sortMode, onSortMode }: {
+function ListA({ stats, ps, metric, current, onPick, detail, exportText, sort, onSort }: {
   stats: FeatureStat[]
   ps: Position[]
   metric: Metric
@@ -182,8 +184,8 @@ function ListA({ stats, ps, metric, current, onPick, detail, exportText, sortMod
   /** 開いた行の下に出す中身 */
   detail: (s: Sel) => React.ReactNode
   exportText: () => string
-  sortMode: SortMode
-  onSortMode: (m: SortMode) => void
+  sort: { key: ListSortKey; dir: SortDir }
+  onSort: (k: ListSortKey) => void
 }) {
   // コピーできなかった環境（権限なし・http など）では本文を出して手でコピーしてもらう
   const [copy, setCopy] = useState<{ state: 'idle' | 'done' } | { state: 'manual'; text: string }>({ state: 'idle' })
@@ -210,9 +212,6 @@ function ListA({ stats, ps, metric, current, onPick, detail, exportText, sortMod
           {copy.state === 'done' ? 'コピーしました' : 'チャット用にコピー'}
         </button>
       </div>
-      <div className="mb-2">
-        <Seg value={sortMode} options={[{ key: 'rho', label: 'rho 順' }, { key: 'auc', label: '大負け AUC 順' }]} onChange={onSortMode} />
-      </div>
       {copy.state === 'manual' && (
         <div className="mb-3">
           <p className="text-caption text-[var(--text-muted)] mb-1">自動でコピーできませんでした。下を全選択してコピーしてください。</p>
@@ -226,26 +225,59 @@ function ListA({ stats, ps, metric, current, onPick, detail, exportText, sortMod
           <button onClick={() => setCopy({ state: 'idle' })} className="text-caption text-[var(--text-secondary)] underline">閉じる</button>
         </div>
       )}
-      <p className="text-caption text-[var(--text-muted)] mb-2">
-        rho = 順位相関。<span style={{ color: LOSS }}>赤</span> = 値が大きいほど悪い、<span style={{ color: WIN }}>青</span> = 大きいほど良い。
-        q = 並べ替え検定の p を、値のある {stats.filter(x => x.p != null).length} 列で補正した FDR（小さいほど偶然らしくない）。
-        前半 / 後半 = 建玉を買った日順に半分に分けた rho。
-        大負け AUC = {BIG_LOSS_R}R 以下で終わった建玉のほうが値が大きい確率（0.5 = 差なし、<span style={{ color: LOSS }}>0.5 より上</span> = 値が大きいと大負けしやすい）。
-        行をクリックすると、その下に 3 分割のカードと散布図が開きます（もう一度クリックで閉じる）。
+      <p className="text-caption text-[var(--text-muted)] mb-1">
+        見出しをクリックで並べ替え（もう一度で逆順）。行をクリックすると、その下に 3 分割のカードと散布図が開きます（もう一度で閉じる）。
       </p>
+      <details className="mb-2 text-caption text-[var(--text-secondary)]">
+        <summary className="cursor-pointer text-[var(--sem-focus-fg)] select-none">表の見方</summary>
+        <dl className="mt-1 grid grid-cols-[6.5rem_1fr] gap-x-3 gap-y-1 rounded-lg bg-[var(--bg-primary)] p-2">
+          <dt className="text-[var(--text-primary)]">列</dt>
+          <dd>買う時点の状況。例: 9EMA 距離 = 前日終値が 9EMA から ADR 何本分上か。「先読み」は買った後に決まる値を含む</dd>
+          <dt className="text-[var(--text-primary)]">効き方（棒）</dt>
+          <dd>rho を棒にしたもの。長いほど関係が強い。<span style={{ color: LOSS }}>赤</span> = 値が大きいほど成績が悪い、<span style={{ color: WIN }}>青</span> = 大きいほど良い</dd>
+          <dt className="text-[var(--text-primary)]">rho</dt>
+          <dd>列の値と成績の順位相関（−1〜+1）。±0.3 前後でやや強め、0 付近は関係なし</dd>
+          <dt className="text-[var(--text-primary)]">件数</dt>
+          <dd>その列に値がある建玉の数。{LOW_N} 未満は薄く表示（少なすぎて当てにならない）</dd>
+          <dt className="text-[var(--text-primary)]">q</dt>
+          <dd>その関係が偶然である可能性の目安（値のある {stats.filter(x => x.p != null).length} 列を同時に見ている分を補正済み）。小さいほど偶然らしくない。0.1 未満は太字</dd>
+          <dt className="text-[var(--text-primary)]">前半 / 後半</dt>
+          <dd>建玉を買った日順に半分に分けて出し直した rho。両方同じ向きなら効き方が安定。⇄ = 向きが逆（不安定）</dd>
+          <dt className="text-[var(--text-primary)]">大負け AUC</dt>
+          <dd>{BIG_LOSS_R}R 以下で終わった建玉と、それ以外を見分ける力。0.5 = 差なし。<span style={{ color: LOSS }}>1 に近い</span> = 値が大きいと大負けしやすい、<span style={{ color: WIN }}>0 に近い</span> = 値が小さいと大負けしやすい</dd>
+          <dt className="text-[var(--text-primary)]">AUC q</dt>
+          <dd>大負け AUC が偶然である可能性の目安。0.1 未満は太字</dd>
+        </dl>
+      </details>
       <div className="overflow-x-auto -mx-1">
         <table className="w-full min-w-[640px] text-caption num">
           <thead className="text-[var(--text-muted)]">
             <tr className="text-left">
-              <th className="font-normal px-1.5 py-1">列</th>
-              <th className="font-normal px-1.5 py-1 w-[22%]">rho</th>
-              <th className="font-normal px-1.5 py-1 text-right">rho</th>
-              <th className="font-normal px-1.5 py-1 text-right">n</th>
-              <th className="font-normal px-1.5 py-1 text-right" title="並べ替え検定の p を BH 法で補正した FDR">q</th>
-              <th className="font-normal px-1.5 py-1 text-right">前半</th>
-              <th className="font-normal px-1.5 py-1 text-right">後半</th>
-              <th className="font-normal px-1.5 py-1 text-right">大負け AUC</th>
-              <th className="font-normal px-1.5 py-1 text-right" title="AUC の並べ替え p を BH 法で補正">AUC q</th>
+              {([
+                ['label', '列', 'text-left', '列の名前（五十音順）'],
+                ['strength', '効き方', 'text-left w-[20%]', 'rho の強さ（絶対値）で並べる'],
+                ['rho', 'rho', 'text-right', '順位相関。小さい順 = 値が大きいほど悪い列が上'],
+                ['n', '件数', 'text-right', '値がある建玉の数'],
+                ['q', 'q', 'text-right', 'rho が偶然である可能性（小さい順 = 偶然らしくない列が上）'],
+                ['h1', '前半', 'text-right', '前半の建玉だけの rho'],
+                ['h2', '後半', 'text-right', '後半の建玉だけの rho'],
+                ['auc', '大負け AUC', 'text-right', '大きい順 = 値が大きいと大負けしやすい列が上'],
+                ['qAuc', 'AUC q', 'text-right', '大負け AUC が偶然である可能性'],
+              ] as [ListSortKey, string, string, string][]).map(([k, label, cls, tip]) => {
+                const on = sort.key === k
+                return (
+                  <th key={k} className={`font-normal px-1.5 py-1 ${cls}`} aria-sort={on ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                    <button
+                      onClick={() => onSort(k)}
+                      title={tip}
+                      className={`inline-flex items-center gap-0.5 hover:text-[var(--text-primary)] ${on ? 'text-[var(--text-primary)] font-medium' : ''}`}
+                    >
+                      {label}
+                      <span className="text-[10px] w-2" aria-hidden>{on ? (sort.dir === 'asc' ? '▲' : '▼') : ''}</span>
+                    </button>
+                  </th>
+                )
+              })}
             </tr>
           </thead>
           <tbody>
