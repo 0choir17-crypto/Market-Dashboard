@@ -1,14 +1,14 @@
 'use client'
 
 import { useMemo, useState } from 'react'
-import type { StructurePivotCardRow, StructurePivotSignal } from '@/types/structurePivotEvents'
+import type { StructurePivotCardRow } from '@/types/structurePivotEvents'
 import type { Trade } from '@/types/trades'
 import StructurePivotCard from './StructurePivotCard'
 import PositionModal from '@/components/portfolio/PositionModal'
 
 type Props = {
   rows: StructurePivotCardRow[]
-  /** 表が空の日に併記する、直近でヒットがあった日 */
+  /** 表が空の日に併記する、直近で行があった日 */
   lastHitDate?: string | null
   title: string
   subtitle: string
@@ -21,7 +21,7 @@ function isNum(v: number | null | undefined): v is number {
 }
 
 // 大きい値ほど先頭になる降順コンパレータ（null は末尾）
-function descBy(value: (r: StructurePivotCardRow) => number | null) {
+function descBy(value: (r: StructurePivotCardRow) => number | null | undefined) {
   return (a: StructurePivotCardRow, b: StructurePivotCardRow) => {
     const av = value(a)
     const bv = value(b)
@@ -32,8 +32,20 @@ function descBy(value: (r: StructurePivotCardRow) => number | null) {
   }
 }
 
+// 小さい値ほど先頭になる昇順コンパレータ（null は末尾）
+function ascBy(value: (r: StructurePivotCardRow) => number | null | undefined) {
+  return (a: StructurePivotCardRow, b: StructurePivotCardRow) => {
+    const av = value(a)
+    const bv = value(b)
+    if (!isNum(av) && !isNum(bv)) return 0
+    if (!isNum(av)) return 1
+    if (!isNum(bv)) return -1
+    return av - bv
+  }
+}
+
 // 日付文字列（YYYY-MM-DD）を新しい順に。null は末尾。
-function dateDesc(value: (r: StructurePivotCardRow) => string | null) {
+function dateDesc(value: (r: StructurePivotCardRow) => string | null | undefined) {
   return (a: StructurePivotCardRow, b: StructurePivotCardRow) => {
     const av = value(a)
     const bv = value(b)
@@ -46,21 +58,19 @@ function dateDesc(value: (r: StructurePivotCardRow) => string | null) {
 
 type SortDef = { key: string; label: string; compare: (a: StructurePivotCardRow, b: StructurePivotCardRow) => number }
 
-// 全件が本日ヒットなので既定は RS 高い順。「1st の直近が新しい順」は 2nd ブレイク直前に
-// 1st を最近付けた（＝1st→2nd 進行中）銘柄を上位に出す補助ソート。
-const SORTS: SortDef[] = [
-  { key: 'rs', label: 'RS 高い順', compare: (a, b) => descBy(r => r.rs_topix_avg)(a, b) },
-  { key: 'high', label: '52週高値に近い順', compare: descBy(r => r.dist_from_high_pct) },
-  { key: 'turnover', label: '売買代金 大きい順', compare: descBy(r => r.turnover_oku) },
-  {
-    key: 'prog',
-    label: '1st のヒット日が新しい順',
-    compare: (a, b) => dateDesc(r => r.last_1st_date)(a, b) || descBy(r => r.rs_topix_avg)(a, b),
-  },
-]
+const toPivotAtrAsc = ascBy(r => r.to_pivot_atr)
 
-// signal フィルタ（1st / 2nd / 全部）。両方を既定表示。
-type SignalFilter = 'all' | StructurePivotSignal
+// 既定はピボットまでの距離（ATR）が近い順。「HL の確定日が新しい順」で HL ができたばかりの銘柄を上に出す。
+const SORTS: SortDef[] = [
+  { key: 'pivot', label: 'ピボットに近い順（ATR）', compare: toPivotAtrAsc },
+  {
+    key: 'confirm',
+    label: 'HL の確定日が新しい順',
+    compare: (a, b) => dateDesc(r => r.confirm_date)(a, b) || toPivotAtrAsc(a, b),
+  },
+  { key: 'rs', label: 'RS 高い順', compare: descBy(r => r.rs_topix_avg) },
+  { key: 'turnover', label: '売買代金 大きい順', compare: descBy(r => r.turnover_oku) },
+]
 
 export default function StructurePivotSection({
   rows,
@@ -70,7 +80,6 @@ export default function StructurePivotSection({
   multiHitCodes,
 }: Props) {
   const [sector, setSector] = useState<string>('all')
-  const [signal, setSignal] = useState<SignalFilter>('all')
   const [sortKey, setSortKey] = useState<string>(SORTS[0].key)
 
   const sectorOptions = useMemo(() => {
@@ -80,14 +89,8 @@ export default function StructurePivotSection({
   }, [rows])
 
   const filtered = useMemo(() => {
-    return rows.filter(r => {
-      if (sector !== 'all' && (r.sector_s33 ?? '') !== sector) return false
-      // signal フィルタは「本日ヒットしたシグナル」で判定（本日 1st / 本日 2nd）。
-      if (signal === '1st' && !r.today_1st) return false
-      if (signal === '2nd' && !r.today_2nd) return false
-      return true
-    })
-  }, [rows, sector, signal])
+    return rows.filter(r => sector === 'all' || (r.sector_s33 ?? '') === sector)
+  }, [rows, sector])
 
   const sorted = useMemo(() => {
     const def = SORTS.find(s => s.key === sortKey) ?? SORTS[0]
@@ -96,14 +99,14 @@ export default function StructurePivotSection({
 
   const [positionTarget, setPositionTarget] = useState<Partial<Trade> | null>(null)
 
-
+  // 入る値段の初期値はピボット（逆指値を置く線）。
   function toPosition(r: StructurePivotCardRow): Partial<Trade> {
     return {
       ticker: r.code,
       company_name: r.co_name ?? undefined,
       sector_s33: r.sector_s33 ?? undefined,
       rs_at_entry: r.rs_topix_avg ?? undefined,
-      signal_price: r.first_pivot ?? r.close ?? undefined,
+      signal_price: r.pivot_2nd ?? r.close ?? undefined,
     }
   }
 
@@ -132,16 +135,6 @@ export default function StructurePivotSection({
           ))}
         </select>
 
-        <select
-          value={signal}
-          onChange={e => setSignal(e.target.value as SignalFilter)}
-          className="text-caption px-2 py-1.5 rounded-lg border border-[var(--border)] bg-[var(--bg-card)] text-[var(--text-primary)] cursor-pointer"
-        >
-          <option value="all">本日 1st + 2nd</option>
-          <option value="1st">本日 1st ヒット</option>
-          <option value="2nd">本日 2nd ヒット</option>
-        </select>
-
         <span className="ml-auto flex items-center gap-1.5">
           <span className="text-caption text-[var(--text-muted)]">並び:</span>
           <select
@@ -161,11 +154,11 @@ export default function StructurePivotSection({
       {sorted.length === 0 ? (
         <div className="py-8 text-center text-small text-[var(--text-muted)]">
           {rows.length === 0
-            ? '本日の Structure Pivot ヒットは 0 件です。'
+            ? 'この日の Structure Pivot（HL のままでピボット未到達）は 0 件です。'
             : '該当する銘柄がありません。'}
           {rows.length === 0 && lastHitDate && (
             <p className="mt-1 text-caption">
-              直近のヒット日: <span className="font-mono">{lastHitDate}</span>
+              直近で銘柄があった日: <span className="font-mono">{lastHitDate}</span>
             </p>
           )}
         </div>
