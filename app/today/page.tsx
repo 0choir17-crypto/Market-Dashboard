@@ -143,7 +143,7 @@ export default function TodayPage() {
             lastHitDate={data.structDate}
             multiHitCodes={multiHitCodes}
             title="Structure Pivot"
-            subtitle="押し安値切り上がり（HL）から作る構造の 1st（建玉ライン=HL+0.618戻し）/ 2nd（スイングハイ）ヒット。本日ヒットした銘柄のみ表示。本日どちら（1st/2nd）にヒットしたかを明示し、1st・2nd それぞれの直近ヒット日を併記（本日ヒットは緑で強調）。終了済み（TP2/Stop）は除外。買い指示ではなくウォッチリスト（執行は手動チャート判断）。"
+            subtitle="TradingView の Structure Pivot（LL-HL / HH-LH、length 2〜10・Tightest）と同じ構造で、押し安値が切り上がった HL のままで、終値がまだピボット（LL と HL の間の最高値）より下の銘柄。毎晩その日の引けで入れ直す。ピボットまでの距離は % と ATR14 換算。1st は HL+(ピボット−HL)×0.618 の参考線で、バッジは終値が 1st より上か下か。確定日は HL が確定した日（HL の足から length 本後。TradingView で HL のラベルが出る日）。安値が HL を割ると構造が消えて載らなくなる。買い指示ではなく、翌日ピボットに逆指値を置くかをチャートで決める候補リスト。"
           />
           <EmaSetupsSection
             rows={ema}

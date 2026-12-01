@@ -1,10 +1,7 @@
 import { supabase } from '@/lib/supabase'
 import type { EmaSetupCardRow, EmaSetupRow } from '@/types/emaSetups'
 import { groupByCode } from '@/types/emaSetups'
-import type {
-  StructurePivotCardRow,
-  StructurePivotEventRow,
-} from '@/types/structurePivotEvents'
+import type { StructurePivotCardRow } from '@/types/structurePivotEvents'
 import type { VahBreakoutRow } from '@/types/vahBreakouts'
 import type { WeeklyMaReclaimRow } from '@/types/weeklyMaReclaim'
 
@@ -26,12 +23,13 @@ import type { WeeklyMaReclaimRow } from '@/types/weeklyMaReclaim'
 const EMA_SETUPS_TABLE = 'ema_setups'
 const VAH_BREAKOUTS_TABLE = 'vah_breakouts'
 const STRUCTURE_PIVOT_TABLE = 'structure_pivot_events'
+// 2026-12-01: structure_pivot_events を HL のままでピボット未到達の銘柄（signal='HL'、評価日の行）へ置換。
 // 2026-11-09: weekly_ma_reclaim（Step1m, 週足 4 本線）を新設。週次（週の最後の営業日の夜だけ更新）。
 const WEEKLY_MA_RECLAIM_TABLE = 'weekly_ma_reclaim'
 
-// structure_pivot_events は「直近ヒット窓」モデル。upsert は直近10営業日ぶんなので
-// それに合わせて窓を10営業日に取る。
-const STRUCTURE_WINDOW_DAYS = 10
+// structure_pivot_events は 2026-12-01 から「評価日の行」モデル（signal='HL'）。
+// 旧形式（signal '1st' / '2nd'）の行も残っているので signal で絞る。
+const STRUCTURE_PIVOT_SIGNAL = 'HL'
 
 export type TodayResponse = {
   emaDate: string | null
@@ -193,75 +191,39 @@ async function fetchWeeklyMaReclaim(date: string | null): Promise<{
   return { date: targetDate, rows: (data ?? []) as unknown as WeeklyMaReclaimRow[], tableMissing: false, error: null }
 }
 
-// Advanced Structure Pivot（1st / 2nd ヒット）を「直近ヒット窓」で読む。
-// date（ヒット日）は動かず status/各 hit_date が後日 後追い更新され、10営業日窓から外れた行は
-// 凍結してテーブルに残り続ける。よって単一 date ではなく直近 STRUCTURE_WINDOW_DAYS 本の
-// distinct なヒット日にウィンドウする。
-//
-// 表示方針（ダッシュ側裁量。0choir17 と確認済み）:
-//   - 本日（anchor 日）にヒットした銘柄のみ表示。
-//   - 銘柄ごとに1枚へ集約（代表行は同日 1st/2nd 両方なら 2nd を採用。本日の 1st/2nd 有無は別途保持）。
-//   - 終了済み（is_active=false ＝ TP2 到達 or STOPPED）はライブなウォッチではないので除外。
-//   - カードには 1st / 2nd それぞれの直近ヒット日（last_1st_date / last_2nd_date）を並べる。
-//     本日ヒットしたシグナルの日付は anchor（本日）になる。
+// Structure Pivot（HL のままでピボット未到達）を単一 date で読む。
+// 2026-12-01〜 配信側は毎晩「評価日の行」を signal='HL'（1 銘柄 1 行）で入れ直す。
+// 前日以前の行は履歴として残るので、上限日以前で signal='HL' の行がある直近日の行をそのまま出す。
+// 2026-11-30 以前の旧形式（signal '1st' / '2nd'、10営業日窓・後追い更新）の行もテーブルに残るが読まない。
 async function fetchStructurePivotEvents(
   date: string | null,
 ): Promise<{ date: string | null; rows: StructurePivotCardRow[]; error: string | null }> {
-  // 上限日（過去スナップショット閲覧時はその日まで）。省略時は全体の最新ヒット日。
-  let upper = date
-  if (!upper) {
-    const { data: latest, error } = await supabase
-      .from(STRUCTURE_PIVOT_TABLE)
-      .select('date')
-      .order('date', { ascending: false })
-      .limit(1)
-      .maybeSingle()
-    if (error) {
-      if (isMissingTableError(error)) {
-        console.warn(`[${STRUCTURE_PIVOT_TABLE}] table not deployed yet — skipping`)
-        return { date: null, rows: [], error: null }
-      }
-      console.error(`[${STRUCTURE_PIVOT_TABLE}] latest date error`, error)
-      return { date: null, rows: [], error: `${STRUCTURE_PIVOT_TABLE}: ${error.message}` }
-    }
-    upper = (latest?.date as string | undefined) ?? null
-  }
-  if (!upper) return { date: null, rows: [], error: null }
-
-  // upper 以前の distinct なヒット日を新しい順に集め、N 本目を表示窓の下端にする。
-  const { data: dateRows, error: dateErr } = await supabase
+  // 上限日（過去スナップショット閲覧時はその日まで）以前で、HL 行がある直近日を決める。
+  let latestQuery = supabase
     .from(STRUCTURE_PIVOT_TABLE)
     .select('date')
-    .lte('date', upper)
+    .eq('signal', STRUCTURE_PIVOT_SIGNAL)
+  if (date) latestQuery = latestQuery.lte('date', date)
+  const { data: latest, error: latestErr } = await latestQuery
     .order('date', { ascending: false })
-    .limit(2000)
-  if (dateErr) {
-    if (isMissingTableError(dateErr)) {
+    .limit(1)
+    .maybeSingle()
+  if (latestErr) {
+    if (isMissingTableError(latestErr)) {
       console.warn(`[${STRUCTURE_PIVOT_TABLE}] table not deployed yet — skipping`)
       return { date: null, rows: [], error: null }
     }
-    console.error(`[${STRUCTURE_PIVOT_TABLE}] window dates error`, dateErr)
-    return { date: upper, rows: [], error: `${STRUCTURE_PIVOT_TABLE}: ${dateErr.message}` }
+    console.error(`[${STRUCTURE_PIVOT_TABLE}] latest date error`, latestErr)
+    return { date: null, rows: [], error: `${STRUCTURE_PIVOT_TABLE}: ${latestErr.message}` }
   }
-  const distinctDatesDesc: string[] = []
-  const seen = new Set<string>()
-  for (const r of dateRows ?? []) {
-    const d = (r as { date: string }).date
-    if (d && !seen.has(d)) {
-      seen.add(d)
-      distinctDatesDesc.push(d)
-    }
-  }
-  if (distinctDatesDesc.length === 0) return { date: upper, rows: [], error: null }
-  const anchor = distinctDatesDesc[0]
-  const windowStart =
-    distinctDatesDesc[Math.min(STRUCTURE_WINDOW_DAYS - 1, distinctDatesDesc.length - 1)]
+  const anchor = (latest?.date as string | undefined) ?? null
+  if (!anchor) return { date: null, rows: [], error: null }
 
   const { data, error } = await supabase
     .from(STRUCTURE_PIVOT_TABLE)
     .select('*')
-    .gte('date', windowStart)
-    .lte('date', upper)
+    .eq('date', anchor)
+    .eq('signal', STRUCTURE_PIVOT_SIGNAL)
   if (error) {
     if (isMissingTableError(error)) {
       console.warn(`[${STRUCTURE_PIVOT_TABLE}] table not deployed yet — skipping`)
@@ -271,37 +233,7 @@ async function fetchStructurePivotEvents(
     return { date: anchor, rows: [], error: `${STRUCTURE_PIVOT_TABLE}: ${error.message}` }
   }
 
-  const raw = (data ?? []) as unknown as StructurePivotEventRow[]
-
-  // ライブなウォッチのみ: 終了済み（is_active=false ＝ TP2 or STOPPED）を落とす。
-  const live = raw.filter(r => r.is_active !== false)
-
-  // 本日（anchor 日）にヒットした銘柄について、1st / 2nd それぞれ本日ヒットしたかを集計。
-  const today1st = new Set<string>()
-  const today2nd = new Set<string>()
-  for (const r of live) {
-    if (r.date !== anchor) continue
-    if (r.signal === '1st') today1st.add(r.code)
-    else if (r.signal === '2nd') today2nd.add(r.code)
-  }
-
-  // 本日ヒット行を集約: 同一銘柄で 1st/2nd 両方あるなら 2nd（進行が新しい）を代表行に採用。
-  const signalRank: Record<string, number> = { '2nd': 0, '1st': 1 }
-  const todayRows = live
-    .filter(r => r.date === anchor)
-    .sort((a, b) => (signalRank[a.signal] ?? 9) - (signalRank[b.signal] ?? 9))
-
-  const byCode = new Map<string, StructurePivotCardRow>()
-  for (const r of todayRows) {
-    if (byCode.has(r.code)) continue // 既に代表シグナル（先頭）を採用済み
-    byCode.set(r.code, {
-      ...r,
-      today_1st: today1st.has(r.code),
-      today_2nd: today2nd.has(r.code),
-    })
-  }
-
-  return { date: anchor, rows: [...byCode.values()], error: null }
+  return { date: anchor, rows: (data ?? []) as unknown as StructurePivotCardRow[], error: null }
 }
 
 export async function fetchToday(opts: { date?: string }): Promise<TodayResponse> {
