@@ -1,5 +1,6 @@
 import { supabase } from '@/lib/supabase'
 import { fetchAllPaged } from '@/lib/pagedFetch'
+import { day, num, str, textArray } from '@/lib/rowNormalize'
 import {
   HEATMAP_DAYS,
   PERIODS,
@@ -20,32 +21,6 @@ export type RsThemesSnapshot = {
 // 1 日 51 行 (17 グループ × 3 期間)。表示する日数だけ取る。
 const DAYS = HEATMAP_DAYS
 const ROWS_PER_DAY = 17 * PERIODS.length
-
-// ── 取得した値の形をそろえる ─────────────────────────────────────────
-// テーブルの型が変わっても (numeric が文字列で来る、text[] が "{a,b}" の文字列で来る、
-// date が時刻つきで来るなど) 画面が落ちないよう、使う前にここで直す。
-function num(v: unknown): number | null {
-  if (v == null || v === '') return null
-  const n = typeof v === 'number' ? v : Number(v)
-  return Number.isFinite(n) ? n : null
-}
-
-function day(v: unknown): string {
-  return String(v ?? '').slice(0, 10)
-}
-
-function str(v: unknown): string | null {
-  return v == null || v === '' ? null : String(v)
-}
-
-function textArray(v: unknown): string[] {
-  if (Array.isArray(v)) return v.filter(x => x != null && x !== '').map(String)
-  if (typeof v === 'string') {
-    const t = v.trim().replace(/^\{|\}$/g, '')
-    return t ? t.split(',').map(x => x.trim().replace(/^"|"$/g, '')).filter(Boolean) : []
-  }
-  return []
-}
 
 function isPeriod(v: number | null): v is RsPeriod {
   return v === 21 || v === 63 || v === 126
