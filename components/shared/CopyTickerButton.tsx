@@ -9,7 +9,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 /** navigator.clipboard が使えない環境（非セキュアコンテキスト等）向けのフォールバック。 */
-async function copyText(text: string): Promise<boolean> {
+export async function copyText(text: string): Promise<boolean> {
   try {
     if (navigator.clipboard?.writeText) {
       await navigator.clipboard.writeText(text)
