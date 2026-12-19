@@ -6,7 +6,7 @@
 // n_stocks が THIN_THEME_MIN 未満のテーマは数銘柄で値が大きく動くので薄く出す (順位はそのまま)。
 
 import { useMemo, useState } from 'react'
-import { Segmented } from '@/components/leaders/heatmapUi'
+import Segmented from '@/components/shared/Segmented'
 import { themeColor } from '@/types/rsThemes'
 import { THIN_THEME_MIN, TR_PERIODS, type ThemeReturnRow, type TrLevel, type TrPeriod } from '@/types/themeReturns'
 

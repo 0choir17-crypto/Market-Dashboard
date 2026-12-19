@@ -76,7 +76,6 @@ app/                  # App Router ページ (/, /rs-themes, /rs-leaders, /earni
 components/           # 画面別 UI コンポーネント
   market/             # TOPIX チャート / Market Breadth
   sectors33/          # TOPIX-33 業種の自力 (チャート / テーブル / RRG)
-  leaders/            # 共通部品 heatmapUi（RS Themes / RS Leaders で使う）
   earnings/           # Earnings Quality
   today/              # Daily Watch (Structure Pivot / EMA Setups)
   watchlistJournal/   # Watchlist Journal (現在の状態 / 差分 / 見逃しボード) — 読み取り専用
