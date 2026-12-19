@@ -16,7 +16,7 @@ type Tab = 'sector' | 'pullback' | 'strength'
 const TABS: { key: Tab; label: string }[] = [
   { key: 'sector', label: 'Sector Board' },
   { key: 'pullback', label: 'Pullback Board' },
-  { key: 'strength', label: 'Sector Strength（試作）' },
+  { key: 'strength', label: 'Sector Strength' },
 ]
 
 export default function RsLeadersPage() {

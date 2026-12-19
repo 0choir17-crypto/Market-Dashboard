@@ -70,7 +70,7 @@ export type SectorSelectionRow = {
 /** self_t63 がこの値以下の業種に注意の印を付ける */
 export const SELF_T63_CAUTION = -1
 
-/** 5 営業日前との差で上向き・下向きとみなす幅 (Liquid Leaders の 5d Δ と同じ) */
+/** 5 営業日前との差で上向き・下向きとみなす幅 */
 export const SELF_DIFF_STEP = 0.1
 
 export function isNum(v: number | null | undefined): v is number {

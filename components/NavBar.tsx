@@ -13,7 +13,6 @@ const NAV_ITEMS: { href: string; label: string }[] = [
   // /sectors33 ルート自体は既存リンク用に残している。
   { href: '/', label: 'Market' },
   { href: '/rs-themes', label: 'RS Themes' },
-  { href: '/leaders', label: 'Leaders' },
   { href: '/rs-leaders', label: 'RS Leaders' },
   { href: '/earnings', label: 'Earnings' },
   { href: '/today', label: 'Daily Watch' },

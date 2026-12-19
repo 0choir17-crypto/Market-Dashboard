@@ -1,8 +1,7 @@
 // Supabase caps every response at 1000 rows (PostgREST db-max-rows), even
 // when a larger .limit() is requested. Any query that can grow past that —
 // price history, sector time series, a whole journal — silently truncates
-// unless it pages with .range(). This helper centralizes the paging loop that
-// lib/liquidLeadersFetch.ts also uses.
+// unless it pages with .range(). This helper centralizes the paging loop.
 //
 // The query builder passed in MUST apply a stable total ordering (e.g.
 // .order('date').order('code')) so pages don't overlap or skip rows.

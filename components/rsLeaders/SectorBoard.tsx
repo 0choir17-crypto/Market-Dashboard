@@ -1,7 +1,7 @@
 'use client'
 
 // Sector Board — 行 = 33 業種。今どの業種に資金が向いているかと、業種の中で強い銘柄を一目で見る。
-//   左: 順位・業種名・RS≥80 の割合 (3 週前 / 3 か月前) と折れ線 (直近 63 営業日)
+//   左: 順位・業種名・RS≥80 の割合 (3 週前 / 3 か月前との差)。業種の強さの推移は Sector Strength タブで見る
 //   右: 全体RS が RS_MIN 以上の銘柄の札 (業種RS の降順)
 //
 // 業種の判定 (緑・黄・赤) は Market タブの業種カードと同じもの (sector_selection_s33 の業種指数の
@@ -11,7 +11,7 @@
 // 絞った銘柄) より広い。そのため割合と、その業種に並ぶ札の数は一致しない。
 
 import { useMemo, useState } from 'react'
-import { Segmented } from '@/components/leaders/heatmapUi'
+import Segmented from '@/components/shared/Segmented'
 import { SIGNAL_ORDER, SIGNAL_STYLE, TrendTag } from '@/components/market/trendAtoms'
 import type { SectorTrendResult } from '@/lib/sectorTrendFetch'
 import type { TrendState } from '@/lib/trendState'
@@ -156,7 +156,6 @@ export default function SectorBoard({
         <TierLegend />
         <span>札の数字 = 業種RS · (↑3) = {CHG_DAYS}営業日前からの変化</span>
         <span>▾0.4 = すぐ下の移動平均線 (9/21/50/150EMA) まで 0.4ATR ({NEAR_ATR}ATR以内のみ)</span>
-        <span>折れ線 = 同業のうちRS{RS_MIN}以上の割合 (直近3か月・目盛りは業種ごと)</span>
         <span>
           緑・黄・赤 = 業種指数の 9/21EMA の位置と向き (Market タブと同じ判定)
           {trends?.latestDate && sectorDays.length > 0 && trends.latestDate !== sectorDays[sectorDays.length - 1].date && (
@@ -193,7 +192,6 @@ export default function SectorBoard({
                         (vs 3W ago {fmtPtDiff(s.pct, s.pct3w)} · vs 3M ago {fmtPtDiff(s.pct, s.pct3m)})
                       </span>
                     </span>
-                    <Sparkline series={s.series} />
                   </div>
                 </div>
                 <div className="flex flex-wrap gap-1 content-start">
@@ -243,35 +241,4 @@ function fmtPtDiff(now: number | null, past: number | null): string {
   if (now === null || past === null) return '—'
   const d = Math.round(now) - Math.round(past)
   return d === 0 ? '±0pt' : `${d > 0 ? '+' : '−'}${Math.abs(d)}pt`
-}
-
-// pct_rs80 の折れ線。目盛りは業種ごと (その業種の最小〜最大。ただし最低 10pt 幅)。
-function Sparkline({ series }: { series: (number | null)[] }) {
-  const W = 150
-  const H = 34
-  const pts = series.map((v, i) => (v === null ? null : ([i, v] as const))).filter(p => p !== null)
-  if (pts.length < 2) return <svg width={W} height={H} aria-hidden="true" />
-  const vals = pts.map(p => p[1])
-  let lo = Math.min(...vals)
-  let hi = Math.max(...vals)
-  if (hi - lo < 10) {
-    const m = (hi + lo) / 2
-    lo = Math.max(0, m - 5)
-    hi = lo + 10
-  }
-  const n = series.length
-  const X = (i: number) => 26 + (i / (n - 1)) * (W - 32)
-  const Y = (v: number) => H - 3 - ((v - lo) / (hi - lo)) * (H - 8)
-  const line = pts.map(([i, v]) => `${X(i).toFixed(1)},${Y(v).toFixed(1)}`).join(' ')
-  const [li, lv] = pts[pts.length - 1]
-  const area = `${X(pts[0][0]).toFixed(1)},${H - 3} ${line} ${X(li).toFixed(1)},${H - 3}`
-  return (
-    <svg width={W} height={H} aria-hidden="true" className="block">
-      <polygon points={area} fill="var(--rs-line)" opacity={0.15} />
-      <polyline points={line} fill="none" stroke="var(--rs-line)" strokeWidth={1.5} strokeLinejoin="round" />
-      <circle cx={X(li)} cy={Y(lv)} r={2.5} fill="var(--rs-line)" />
-      <text x={0} y={9} fontSize={9} fill="var(--text-muted)">{hi.toFixed(0)}%</text>
-      <text x={0} y={H - 3} fontSize={9} fill="var(--text-muted)">{lo.toFixed(0)}%</text>
-    </svg>
-  )
 }

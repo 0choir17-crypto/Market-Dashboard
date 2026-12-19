@@ -7,7 +7,7 @@
 // (rs_themes とは更新のタイミングが違うことがあるので、ページの As of とは別に出す)。
 
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Segmented } from '@/components/leaders/heatmapUi'
+import Segmented from '@/components/shared/Segmented'
 import ErrorBanner from '@/components/shared/ErrorBanner'
 import { fetchThemeReturnDates, fetchThemeReturnsDay, type ThemeReturnsDay } from '@/lib/themeReturnsFetch'
 import type { TrLevel, TrPeriod } from '@/types/themeReturns'

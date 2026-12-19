@@ -3,11 +3,12 @@
 // Strength (試作) の横棒パネル 1 枚。Theme Returns の横棒と同じ並べ方。
 //   棒 = RS の中央値。50 (市場の真ん中) を境に、上は右へ緑・下は左へ赤。
 //   ● = 上位 25% の線 (75 パーセンタイル)。棒の先から ● までの細い線が長いほど、強さが一部の銘柄に偏っている。
+// 行をクリックすると onSelect (親が横棒の下に銘柄一覧を開く)。
 // 目盛りは 0〜100 で固定 (パネル・期間・日をまたいで比べられる)。中央値の大きい順。
 // 2 枚並べて使い、同じ行にマウスを乗せると、もう 1 枚の同じ行も強調する。
 
 import { useMemo, useState } from 'react'
-import { Segmented } from '@/components/leaders/heatmapUi'
+import Segmented from '@/components/shared/Segmented'
 import { STRENGTH_THIN_MIN, type StrengthStat } from '@/lib/strengthStats'
 
 export type StrengthRow<P extends string> = {
@@ -40,6 +41,8 @@ export default function StrengthBars<P extends string>({
   onHover,
   label,
   loading,
+  selected,
+  onSelect,
 }: {
   rows: StrengthRow<P>[]
   period: P
@@ -50,6 +53,8 @@ export default function StrengthBars<P extends string>({
   label: string
   /** その期間のデータを読み込み中 */
   loading?: boolean
+  selected: string | null
+  onSelect: (key: string) => void
 }) {
   const [tipKey, setTipKey] = useState<string | null>(null)
 
@@ -116,23 +121,27 @@ export default function StrengthBars<P extends string>({
           const p75 = s?.p75 ?? null
           const thin = !s || s.n < STRENGTH_THIN_MIN
           const isHover = hovered === r.key
+          const isSel = selected === r.key
           return (
-            <div
+            <button
               key={r.key}
+              type="button"
+              aria-pressed={isSel}
+              onClick={() => onSelect(r.key)}
               onMouseEnter={() => {
                 setTipKey(r.key)
                 onHover(r.key)
               }}
-              className={`grid ${cols} items-center w-full text-small rounded-sm ${isHover ? 'bg-[var(--bg-card-hover)]' : ''} ${
-                thin ? 'opacity-45' : ''
-              }`}
-              style={{ height: ROW_H }}
+              className={`grid ${cols} items-center w-full text-left text-small rounded-sm transition-colors ${
+                isSel ? 'bg-[var(--sem-focus-bg)]' : isHover ? 'bg-[var(--bg-card-hover)]' : ''
+              } ${thin ? 'opacity-45' : ''}`}
+              style={{ height: ROW_H, boxShadow: isSel ? 'inset 2px 0 0 var(--sem-focus-fg)' : undefined }}
             >
               <span className="flex items-center gap-1.5 min-w-0 pl-1">
                 {r.dot && (
                   <span aria-hidden className="inline-block w-1.5 h-1.5 rounded-full shrink-0" style={{ backgroundColor: r.dot }} />
                 )}
-                <span title={r.name} className="truncate text-[var(--text-primary)]">
+                <span title={r.name} className={`truncate ${isSel ? 'text-[var(--sem-focus-fg)] font-medium' : 'text-[var(--text-primary)]'}`}>
                   {r.name}
                 </span>
               </span>
@@ -176,7 +185,7 @@ export default function StrengthBars<P extends string>({
               </span>
               <span className="text-right num text-[var(--text-secondary)]">{fmt(p75)}</span>
               <span className="text-right num text-caption text-[var(--text-muted)]">{s?.n ?? 0}</span>
-            </div>
+            </button>
           )
         })}
 
