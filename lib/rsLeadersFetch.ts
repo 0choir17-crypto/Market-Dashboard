@@ -101,3 +101,19 @@ export async function fetchRsLeadersSnapshot(): Promise<RsLeadersSnapshot> {
     error: [latest.error, latestSector.error, stocks.error, sectors.error, prevError].filter(Boolean).join(' / ') || null,
   }
 }
+
+export type RsOnDay = Pick<RsLeader, 'code' | 'co_name' | 'sector_code' | 'sector_s33' | 'rs_rating'>
+
+/** ある日の rs_leaders の全体RS だけ (Sector Strength (試作) の過去の日に使う)。 */
+export async function fetchRsLeadersRsOn(date: string): Promise<{ rows: RsOnDay[]; error: string | null }> {
+  const { rows, error } = await fetchAllPaged<RsOnDay>((from, to) =>
+    supabase
+      .from('rs_leaders')
+      .select('code, co_name, sector_code, sector_s33, rs_rating')
+      .eq('date', date)
+      .order('code', { ascending: true })
+      .range(from, to),
+  )
+  if (error) console.error('[rs_leaders rs]', error)
+  return { rows, error }
+}
