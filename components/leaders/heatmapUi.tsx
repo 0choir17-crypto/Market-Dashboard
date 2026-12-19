@@ -1,12 +1,8 @@
 'use client'
 
-// 業種 × 週ヒートマップの部品。
-// 色は緑 1 色相 (--heat-g-1〜3) の 3 段の濃淡だけ。塗りのバッジは使わない。
+// ヒートマップと切り替えの共通部品 (RS Themes / RS Leaders で使う)。
 
 import type { ReactNode } from 'react'
-
-/** 濃淡 3 段 (緑 1 色相)。[薄 / 中 / 濃]。両ヒートマップ共通。 */
-export const GREEN = ['var(--heat-g-1)', 'var(--heat-g-2)', 'var(--heat-g-3)']
 
 /** 小さな切り替え (段 / 期間 / 並び)。選択中は枠と文字色だけで示す。 */
 export function Segmented<T extends string>({

@@ -416,7 +416,7 @@ export function EmaMiniChart({
   )
 }
 
-/** 判定の小さな札: ● 緑 上向き EMA9・21 の上 (RS Leaders / Liquid Leaders の Sector Board) */
+/** 判定の小さな札: ● 緑 上向き EMA9・21 の上 (RS Leaders の Sector Board) */
 export function TrendTag({ state, className = '' }: { state: TrendState; className?: string }) {
   const sig = SIGNAL_STYLE[state.signal]
   return (
