@@ -26,6 +26,8 @@ export default function RsLeadersPage() {
   // Market タブの業種カードと同じ判定 (Sector Board の行に添える)
   const [trends, setTrends] = useState<SectorTrendResult | null>(null)
   const requestIdRef = useRef(0)
+  // Sector Strength は別のテーブルを自分で読むので、更新ボタンで一緒に読み直させる
+  const [reloadKey, setReloadKey] = useState(0)
 
   const load = useCallback(async () => {
     const reqId = ++requestIdRef.current
@@ -66,7 +68,10 @@ export default function RsLeadersPage() {
         title="RS Leaders"
         subtitle="RS リーダー — TOPIX 比で強い銘柄を、業種の強さと移動平均線までの押しで並べる。チャートを確認する銘柄を絞るための画面（売買シグナルではない）"
         date={snapshot.date}
-        onRefresh={load}
+        onRefresh={() => {
+          load()
+          setReloadKey(k => k + 1)
+        }}
         refreshing={loading}
       >
         {stale && (
@@ -119,8 +124,8 @@ export default function RsLeadersPage() {
             </span>
           </div>
 
-          {tab === 'strength' && snapshot.date ? (
-            <SectorStrength date={snapshot.date} rows={snapshot.rows} sectorDays={snapshot.sectorDays} trends={trends} />
+          {tab === 'strength' ? (
+            <SectorStrength trends={trends} reloadKey={reloadKey} />
           ) : tab === 'sector' ? (
             <SectorBoard rows={snapshot.rows} sectorDays={snapshot.sectorDays} sectorRank={sectorRank} sectorRsChg={snapshot.sectorRsChg} trends={trends} />
           ) : (

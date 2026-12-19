@@ -1,7 +1,7 @@
-// Strength (試作) — グループ (業種・テーマ) の強さを件数ではなく RS の分布で表す。
+// Strength — グループ (業種・テーマ) の強さを件数ではなく RS の分布で表す。
 //   中央値   = グループの真ん中の銘柄の RS (全体の強さ・裾野)
 //   上位 25% = 75 パーセンタイル (先頭集団の強さ)
-// どちらも順位から作るので、グループの銘柄数に左右されない。
+// どちらも順位から作るので、グループの銘柄数に左右されない。RS (全個別株の中の順位 1〜99) は配信側で計算済み。
 
 export type StrengthMember = { code: string; name: string; rs: number }
 
@@ -27,29 +27,6 @@ export function quantile(sortedAsc: number[], q: number): number | null {
   const lo = Math.floor(pos)
   const hi = Math.ceil(pos)
   return sortedAsc[lo] + (sortedAsc[hi] - sortedAsc[lo]) * (pos - lo)
-}
-
-/**
- * 値 (騰落率など) を母集団の中の順位 1〜99 にする。同じ値は平均の順位。null は null のまま。
- */
-export function percentileRanks(values: (number | null)[]): (number | null)[] {
-  const idx = values
-    .map((v, i) => (v == null || !Number.isFinite(v) ? null : ([v, i] as const)))
-    .filter((x): x is readonly [number, number] => x !== null)
-    .sort((a, b) => a[0] - b[0])
-  const out: (number | null)[] = values.map(() => null)
-  const n = idx.length
-  if (n === 0) return out
-  let i = 0
-  while (i < n) {
-    let j = i
-    while (j + 1 < n && idx[j + 1][0] === idx[i][0]) j++
-    const avg = (i + j) / 2
-    const rs = n === 1 ? 50 : Math.round(1 + (avg / (n - 1)) * 98)
-    for (let k = i; k <= j; k++) out[idx[k][1]] = rs
-    i = j + 1
-  }
-  return out
 }
 
 export function summarize(members: StrengthMember[]): StrengthStat {

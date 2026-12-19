@@ -14,6 +14,15 @@ export const TR_PERIODS: { key: TrPeriod; label: string }[] = [
   { key: '6m', label: '6M' },
 ]
 
+/** Theme Strength / Sector Strength の RS の期間。1M 21 / 3M 63 / 6M 126 営業日。短い期間は Theme Returns の R で見る。 */
+export type RsPeriod = '1m' | '3m' | '6m'
+
+export const RS_PERIODS: { key: RsPeriod; label: string }[] = [
+  { key: '1m', label: '1M' },
+  { key: '3m', label: '3M' },
+  { key: '6m', label: '6M' },
+]
+
 export type TrLevel = 'group' | 'theme'
 
 /** n_stocks がこれ未満のテーマは数銘柄で値が大きく動くので、行を薄く出す (順位はそのまま)。 */
@@ -43,13 +52,24 @@ export type ThemeReturnRow = {
   pct: ByPeriod
 }
 
-/** theme_returns_members: 銘柄 × 日。20 日平均売買代金 5 億以上の銘柄だけ、直近 63 営業日だけ。 */
+/**
+ * theme_returns_members: 銘柄 × 日。20 日平均売買代金 5 億以上の銘柄だけ、直近 63 営業日だけ。
+ * テーマが無い銘柄も入る (theme_groups が空。業種の集計用)。
+ */
 export type ThemeReturnMember = {
   date: string
   code: string
   co_name: string | null
   r: ByPeriod
   pct: ByPeriod
+  /** 63 営業日の騰落率 (%) */
+  pct_3m: number | null
+  /** 期間ごとの RS 1〜99。全個別株の中の順位なので、画面側で付け直さない */
+  rs: Record<RsPeriod, number | null>
+  /** 全体RS (rs_leaders の rs_rating と同じ値) */
+  rs_rating: number | null
+  sector_code: string | null
+  sector_s33: string | null
   close: number | null
   atr_14: number | null
   turnover_oku: number | null

@@ -43,6 +43,11 @@ function normMember(m: Record<string, unknown>): ThemeReturnMember | null {
     co_name: str(m.co_name),
     r: byPeriod(m, 'r'),
     pct: byPeriod(m, 'pct'),
+    pct_3m: num(m.pct_3m),
+    rs: { '1m': num(m.rs_1m), '3m': num(m.rs_3m), '6m': num(m.rs_6m) },
+    rs_rating: num(m.rs_rating),
+    sector_code: str(m.sector_code),
+    sector_s33: str(m.sector_s33),
     close: num(m.close),
     atr_14: num(m.atr_14),
     turnover_oku: num(m.turnover_oku),
@@ -99,7 +104,7 @@ function fetchMembersRaw(date: string) {
   )
 }
 
-/** 1 日ぶんの銘柄だけ (約 880 行)。Theme Strength (試作) で使う。 */
+/** 1 日ぶんの銘柄だけ (約 900 行)。Theme Strength / Sector Strength で使う。 */
 export async function fetchThemeReturnMembers(
   date: string,
 ): Promise<{ members: ThemeReturnMember[]; error: string | null }> {
