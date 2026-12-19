@@ -1,4 +1,4 @@
-// テーマグループの色と「その他」。Theme Returns / Theme Strength で使う。
+// テーマグループの色。Theme Returns / Theme Strength で使う。
 // (rs_themes を読んでいた Theme Lines・Today's Members は Theme Strength に置き換えて削除)
 
 /**
@@ -30,6 +30,3 @@ export const OTHER_COLOR = '#8a9099'
 export function themeColor(group: string): string {
   return THEME_COLORS[group] ?? OTHER_COLOR
 }
-
-/** テーマが付いていない銘柄の集まり。表示はするが、増減の並びと Emerging / Fading の判定からは外す。 */
-export const OTHER_GROUP = 'その他'
