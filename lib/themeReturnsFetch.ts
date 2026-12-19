@@ -86,6 +86,28 @@ export type ThemeReturnsDay = {
   error: string | null
 }
 
+function fetchMembersRaw(date: string) {
+  return fetchAllPaged<Record<string, unknown>>(
+    (from, to) =>
+      supabase
+        .from('theme_returns_members')
+        .select('*')
+        .eq('date', date)
+        .order('code', { ascending: true })
+        .range(from, to),
+    10_000,
+  )
+}
+
+/** 1 日ぶんの銘柄だけ (約 880 行)。Theme Strength (試作) で使う。 */
+export async function fetchThemeReturnMembers(
+  date: string,
+): Promise<{ members: ThemeReturnMember[]; error: string | null }> {
+  const { rows, error } = await fetchMembersRaw(date)
+  if (error) console.error('[theme_returns_members]', error)
+  return { members: rows.map(normMember).filter((m): m is ThemeReturnMember => m !== null), error }
+}
+
 /** 1 日ぶんのランキング (約 84 行) と銘柄 (約 880 行)。 */
 export async function fetchThemeReturnsDay(date: string): Promise<ThemeReturnsDay> {
   const [ranking, members] = await Promise.all([
@@ -101,16 +123,7 @@ export async function fetchThemeReturnsDay(date: string): Promise<ThemeReturnsDa
           .range(from, to),
       5000,
     ),
-    fetchAllPaged<Record<string, unknown>>(
-      (from, to) =>
-        supabase
-          .from('theme_returns_members')
-          .select('*')
-          .eq('date', date)
-          .order('code', { ascending: true })
-          .range(from, to),
-      10_000,
-    ),
+    fetchMembersRaw(date),
   ])
   if (ranking.error) console.error('[theme_returns]', ranking.error)
   if (members.error) console.error('[theme_returns_members]', members.error)

@@ -10,6 +10,7 @@ import { fetchRsThemesSnapshot, type RsThemesSnapshot } from '@/lib/rsThemesFetc
 import ThemeLines from '@/components/rsThemes/ThemeLines'
 import ThemeMembers from '@/components/rsThemes/ThemeMembers'
 import ThemeReturns from '@/components/rsThemes/ThemeReturns'
+import ThemeStrength from '@/components/rsThemes/ThemeStrength'
 import ErrorBanner from '@/components/shared/ErrorBanner'
 import PageHeader from '@/components/shared/PageHeader'
 
@@ -57,6 +58,11 @@ export default function RsThemesPage() {
 
       <div className="mb-6">
         <ThemeReturns reloadKey={reloadKey} />
+      </div>
+
+      {/* 試作: 件数ではなく RS の分布 (中央値・上位 25%) で見るテーマの強さ。Theme Lines と見比べる用 */}
+      <div className="mb-6">
+        <ThemeStrength reloadKey={reloadKey} />
       </div>
 
       {snap?.error && <ErrorBanner detail={snap.error} onRetry={load} />}

@@ -7,14 +7,16 @@ import { fetchSectorTrends, type SectorTrendResult } from '@/lib/sectorTrendFetc
 import { RS_MIN } from '@/types/rsLeaders'
 import SectorBoard from '@/components/rsLeaders/SectorBoard'
 import PullbackBoard from '@/components/rsLeaders/PullbackBoard'
+import SectorStrength from '@/components/rsLeaders/SectorStrength'
 import ErrorBanner from '@/components/shared/ErrorBanner'
 import PageHeader from '@/components/shared/PageHeader'
 
-type Tab = 'sector' | 'pullback'
+type Tab = 'sector' | 'pullback' | 'strength'
 
 const TABS: { key: Tab; label: string }[] = [
   { key: 'sector', label: 'Sector Board' },
   { key: 'pullback', label: 'Pullback Board' },
+  { key: 'strength', label: 'Sector Strength（試作）' },
 ]
 
 export default function RsLeadersPage() {
@@ -117,7 +119,9 @@ export default function RsLeadersPage() {
             </span>
           </div>
 
-          {tab === 'sector' ? (
+          {tab === 'strength' && snapshot.date ? (
+            <SectorStrength date={snapshot.date} rows={snapshot.rows} sectorDays={snapshot.sectorDays} trends={trends} />
+          ) : tab === 'sector' ? (
             <SectorBoard rows={snapshot.rows} sectorDays={snapshot.sectorDays} sectorRank={sectorRank} sectorRsChg={snapshot.sectorRsChg} trends={trends} />
           ) : (
             <PullbackBoard rows={snapshot.rows} sectorRank={sectorRank} sectorRsChg={snapshot.sectorRsChg} />
