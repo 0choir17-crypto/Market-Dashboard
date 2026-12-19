@@ -99,7 +99,7 @@ export function spreadLabel(s: number | null): string {
 
 export type MaKey = '9' | '21' | '50' | '150'
 
-/** 押しの判定に使う列 (rs_leaders と liquid_leaders で同じ定義) */
+/** 押しの判定に使う列 */
 export type MaDists = {
   d_ema9: number | null
   d_ema21: number | null
@@ -190,7 +190,7 @@ export function fmtChg5(v: number | null | undefined): string {
 }
 
 /**
- * Pullback Board の列分け (RS Leaders / Liquid Leaders 共通)。列 = 押しの段階 (STAGES)。
+ * Pullback Board の列分け。列 = 押しの段階 (STAGES)。
  * 線が密集している銘柄も押しの段階の列に入れ、札の Tight の印で見分ける。
  * 列の中は基準の線までの距離 (絶対値) が小さい順。
  */

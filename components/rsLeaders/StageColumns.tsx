@@ -1,6 +1,6 @@
 'use client'
 
-// Pullback Board の列 (RS Leaders / Liquid Leaders 共通)。
+// RS Leaders の Pullback Board の列。
 // 列 = 押しの段階 (STAGES)。線が密集している銘柄も同じ列に入れ、札の銘柄名の横の TightMark で見分ける。
 // 列の幅は銘柄数に比例させ、列の中は札を幅 196px 前後で折り返す。
 // 札の多い列だけが縦に長く伸びず、画面の幅を使い切って列の高さが揃う。
